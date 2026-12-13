@@ -1,0 +1,27 @@
+import Link from "next/link";
+import { KAK } from "@/content/kak";
+
+export function SiteFooter() {
+  return (
+    <footer className="mt-16 border-t border-line">
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 text-sm text-muted sm:grid-cols-3">
+        <div>
+          <p className="font-semibold text-fg">{KAK.name}</p>
+          <p className="mt-1">{KAK.motto}</p>
+          <p className="mt-3 text-xs">KAK menyebarkan informasi dan pengalaman seputar beasiswa. KAK bukan penyelenggara seleksi dan tidak menerima berkas pendaftaran.</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Link href="/tentang" className="hover:text-fg">Tentang KAK</Link>
+          <Link href="/struktur" className="hover:text-fg">Struktur Pengurus</Link>
+          <Link href="/aturan" className="hover:text-fg">Aturan Komunitas</Link>
+          <Link href="/privasi" className="hover:text-fg">Kebijakan Privasi</Link>
+        </div>
+        <div className="flex flex-col gap-2">
+          <a href={`mailto:${KAK.email}`} className="break-all hover:text-fg">{KAK.email}</a>
+          <a href={KAK.instagram.url} target="_blank" rel="noopener noreferrer" className="hover:text-fg">Instagram {KAK.instagram.handle}</a>
+          <p className="text-xs">© {new Date().getFullYear()} {KAK.name}</p>
+        </div>
+      </div>
+    </footer>
+  );
+}

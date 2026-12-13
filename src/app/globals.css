@@ -1,26 +1,112 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Palet KAK: Midnight Navy + Electric Gold. Dark mode default. */
+:root,
+[data-theme="dark"] {
+  --bg: #0a1020;
+  --surface: #111a2e;
+  --surface-2: #17223a;
+  --surface-3: #1f2c49;
+  --border: #26345a;
+  --text: #e9edf6;
+  --muted: #9ba7c0;
+  --accent: #ffd43b;
+  --accent-strong: #ffc400;
+  --accent-fg: #10131c;
+  --accent-soft: rgba(255, 212, 59, 0.12);
+  --danger: #f87171;
+  --success: #4ade80;
+  --ring: #ffd43b;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f5f6fa;
+  --surface: #ffffff;
+  --surface-2: #eef1f7;
+  --surface-3: #e3e8f2;
+  --border: #d8deea;
+  --text: #0e1630;
+  --muted: #55607a;
+  --accent: #ffd43b;
+  --accent-strong: #e6b800;
+  --accent-fg: #10131c;
+  --accent-soft: rgba(230, 184, 0, 0.14);
+  --danger: #c62828;
+  --success: #1b7f3b;
+  --ring: #b38f00;
+  color-scheme: light;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
 }
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s infinite linear;
+  border-radius: 8px;
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.fade-up { animation: fade-up 0.25s ease-out both; }
+
+/* Bantalan bawah untuk bottom navigation di HP */
+.pb-safe { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) { .pb-safe { padding-bottom: 0; } }
+
+.prose-kak p { margin: 0.75rem 0; line-height: 1.75; }
+.prose-kak h2 { font-size: 1.35rem; font-weight: 700; margin: 2rem 0 0.75rem; }
+.prose-kak h3 { font-size: 1.05rem; font-weight: 700; margin: 1.25rem 0 0.5rem; }
+.prose-kak ul { list-style: disc; padding-left: 1.25rem; }
+.prose-kak li { margin: 0.35rem 0; line-height: 1.7; }
+
+/* Mode terang: teks emas dipergelap agar kontras tetap terbaca (WCAG AA). */
+[data-theme="light"] .text-accent { color: #7a5c00; }
+[data-theme="light"] .border-accent\/40 { border-color: rgba(179, 143, 0, 0.45); }

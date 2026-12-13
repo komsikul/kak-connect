@@ -1,0 +1,309 @@
+/**
+ * Tes keamanan database (RLS, role, moderasi, anti-spam).
+ * Menjalankan migration asli di PostgreSQL lokal + tiruan minimal Supabase.
+ *
+ *   TEST_PG_ADMIN_URL=postgres://postgres:postgres@localhost:5432/postgres npm run test:db
+ *
+ * Tanpa TEST_PG_ADMIN_URL, tes ini dilewati (bukan dianggap lulus).
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const ADMIN_URL = process.env.TEST_PG_ADMIN_URL;
+const DB_NAME = "kak_connect_rls_test";
+const root = join(__dirname, "..", "..");
+
+let db: Client;
+
+const U = {
+  superadmin: randomUUID(),
+  pengurus: randomUUID(),
+  moderator: randomUUID(),
+  adminIt: randomUUID(),
+  member: randomUUID(),
+  user: randomUUID(),
+  user2: randomUUID(),
+  spammer: randomUUID(),
+};
+
+/** Menjalankan query sebagai peran tertentu (null = pengunjung/anon). */
+async function as<T = Record<string, unknown>>(uid: string | null, sql: string, params: unknown[] = []) {
+  await db.query("begin");
+  try {
+    await db.query(`set local role ${uid ? "authenticated" : "anon"}`);
+    await db.query("select set_config('request.jwt.claim.sub', $1, true)", [uid ?? ""]);
+    const res = await db.query(sql, params);
+    await db.query("commit");
+    return res.rows as T[];
+  } catch (e) {
+    await db.query("rollback");
+    throw e;
+  }
+}
+
+async function roomId(slug: string) {
+  const r = await db.query("select id from public.rooms where slug = $1", [slug]);
+  return r.rows[0].id as string;
+}
+
+describe.skipIf(!ADMIN_URL)("Keamanan database KAK Connect", () => {
+  beforeAll(async () => {
+    const admin = new Client({ connectionString: ADMIN_URL });
+    await admin.connect();
+    await admin.query(`drop database if exists ${DB_NAME} with (force)`);
+    await admin.query(`create database ${DB_NAME}`);
+    await admin.end();
+
+    const url = new URL(ADMIN_URL!);
+    url.pathname = `/${DB_NAME}`;
+    db = new Client({ connectionString: url.toString() });
+    await db.connect();
+
+    for (const r of ["anon", "authenticated", "service_role"]) {
+      await db.query(`do $$ begin if exists (select 1 from pg_roles where rolname='${r}') then
+        execute 'drop owned by ${r} cascade'; end if; end $$;`).catch(() => {});
+    }
+    const stub = readFileSync(join(root, "tests/db/supabase-stub.sql"), "utf8")
+      .replace(/create role (\w+)([^;]*);/g, (_m, name, rest) =>
+        `do $$ begin if not exists (select 1 from pg_roles where rolname='${name}') then create role ${name}${rest}; end if; end $$;`);
+    await db.query(stub);
+    const dir = join(root, "supabase/migrations");
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+      await db.query(readFileSync(join(dir, f), "utf8"));
+    }
+
+    // Pengguna uji (trigger membuat profil otomatis)
+    for (const [key, id] of Object.entries(U)) {
+      await db.query(
+        "insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)",
+        [id, `${key}@contoh.test`, JSON.stringify({ full_name: `Uji ${key}`, avatar_url: "https://lh3.googleusercontent.com/a/x" })],
+      );
+    }
+    const grant = (id: string, role: string) =>
+      db.query("insert into public.role_assignments (user_id, role) values ($1, $2)", [id, role]);
+    await grant(U.superadmin, "superadmin");
+    await grant(U.pengurus, "pengurus");
+    await grant(U.moderator, "moderator");
+    await grant(U.adminIt, "admin_it");
+    await grant(U.member, "member");
+
+    // Satu pesan rahasia di kanal pengurus
+    const pengurusRoom = await roomId("koordinasi-pengurus");
+    await as(U.pengurus, "insert into public.messages (room_id, content) values ($1, 'RAHASIA PENGURUS')", [pengurusRoom]);
+    const lounge = await roomId("member-lounge");
+    await as(U.member, "insert into public.messages (room_id, content) values ($1, 'halo anggota')", [lounge]);
+  });
+
+  afterAll(async () => {
+    await db?.end();
+  });
+
+  it("profil dibuat dari metadata Google sebagai nilai awal", async () => {
+    const rows = await as(U.user, "select display_name, avatar_mode from public.profiles where id = auth.uid()");
+    expect(rows[0]).toEqual({ display_name: "Uji user", avatar_mode: "google" });
+  });
+
+  describe("Pengunjung (tanpa login)", () => {
+    it("dapat membaca kanal publik tetapi tidak kanal anggota/pengurus", async () => {
+      const rooms = await as<{ slug: string }>(null, "select slug from public.rooms order by sort_order");
+      const slugs = rooms.map((r) => r.slug);
+      expect(slugs).toContain("general-chat");
+      expect(slugs).not.toContain("member-lounge");
+      expect(slugs).not.toContain("koordinasi-pengurus");
+      expect(slugs).not.toContain("technology-and-ai"); // nonaktif
+    });
+
+    it("tidak dapat membaca pesan pengurus walau memakai id ruang langsung", async () => {
+      const id = await roomId("koordinasi-pengurus");
+      const rows = await as(null, "select content from public.messages where room_id = $1", [id]);
+      expect(rows).toHaveLength(0);
+    });
+
+    it("tidak dapat mengirim pesan", async () => {
+      const id = await roomId("general-chat");
+      await expect(as(null, "insert into public.messages (room_id, content) values ($1, 'hai')", [id])).rejects.toThrow();
+    });
+
+    it("dapat membaca forum dan kategori", async () => {
+      const cats = await as(null, "select slug from public.forum_categories");
+      expect(cats.length).toBeGreaterThanOrEqual(6);
+    });
+  });
+
+  describe("Pengguna terdaftar biasa", () => {
+    it("dapat mengirim pesan di kanal publik", async () => {
+      const id = await roomId("general-chat");
+      const rows = await as<{ user_id: string }>(U.user,
+        "insert into public.messages (room_id, content) values ($1, '  halo semua  ') returning user_id, content", [id]);
+      expect(rows[0].user_id).toBe(U.user);
+    });
+
+    it("tidak dapat memalsukan pengirim pesan", async () => {
+      const id = await roomId("general-chat");
+      await expect(as(U.user,
+        "insert into public.messages (room_id, content, user_id) values ($1, 'palsu', $2)", [id, U.pengurus]))
+        .rejects.toThrow(/permission denied/);
+    });
+
+    it("tidak dapat membaca atau menulis di kanal pengurus (akses API langsung)", async () => {
+      const id = await roomId("koordinasi-pengurus");
+      expect(await as(U.user, "select * from public.messages where room_id = $1", [id])).toHaveLength(0);
+      expect(await as(U.user, "select * from public.messages where content like '%RAHASIA%'")).toHaveLength(0);
+      await expect(as(U.user, "insert into public.messages (room_id, content) values ($1, 'masuk')", [id]))
+        .rejects.toThrow(/row-level security/);
+    });
+
+    it("tidak dapat menaikkan role sendiri", async () => {
+      await expect(as(U.user, "insert into public.role_assignments (user_id, role) values (auth.uid(), 'superadmin')"))
+        .rejects.toThrow(/permission denied/);
+      await expect(as(U.user, "select public.assign_role(auth.uid(), 'pengurus')")).rejects.toThrow(/superadmin/);
+      await expect(as(U.user, "select public.assign_role(auth.uid(), 'member')")).rejects.toThrow(/superadmin/);
+    });
+
+    it("tidak dapat mencabut penangguhan atau mengubah kolom terlarang di profil", async () => {
+      await expect(as(U.user, "update public.profiles set is_suspended = false where id = auth.uid()"))
+        .rejects.toThrow(/permission denied/);
+      const ok = await as(U.user, "update public.profiles set display_name = 'Nama Baru' where id = auth.uid() returning display_name");
+      expect(ok).toHaveLength(1);
+      const other = await as(U.user, "update public.profiles set display_name = 'Diretas' where id = $1 returning id", [U.user2]);
+      expect(other).toHaveLength(0);
+    });
+
+    it("tidak dapat melihat audit log", async () => {
+      expect(await as(U.user, "select * from public.audit_logs")).toHaveLength(0);
+    });
+
+    it("hanya dapat mengedit pesan sendiri dalam 15 menit", async () => {
+      const id = await roomId("general-chat");
+      const [m] = await as<{ id: string }>(U.user2, "insert into public.messages (room_id, content) values ($1, 'pesan user2') returning id", [id]);
+      expect(await as(U.user, "update public.messages set content = 'diubah' where id = $1 returning id", [m.id])).toHaveLength(0);
+      const own = await as<{ edited_at: string | null }>(U.user2, "update public.messages set content = 'sudah diedit' where id = $1 returning edited_at", [m.id]);
+      expect(own[0].edited_at).not.toBeNull();
+      await db.query("update public.messages set created_at = now() - interval '20 minutes' where id = $1", [m.id]);
+      expect(await as(U.user2, "update public.messages set content = 'telat' where id = $1 returning id", [m.id])).toHaveLength(0);
+    });
+
+    it("dibatasi rate limit saat mengirim beruntun", async () => {
+      const id = await roomId("academic-support");
+      let blocked = false;
+      for (let i = 0; i < 10; i++) {
+        try {
+          await as(U.spammer, "insert into public.messages (room_id, content) values ($1, $2)", [id, `spam ${i}`]);
+        } catch (e) {
+          blocked = /Terlalu banyak/.test(String(e));
+          break;
+        }
+      }
+      expect(blocked).toBe(true);
+    });
+
+    it("bio profil privat tidak bocor lewat profile_public", async () => {
+      await as(U.user2, "update public.profiles set bio = 'bio rahasia', profile_visibility = 'private' where id = auth.uid()");
+      const seenByOther = await as<{ bio: string | null }>(U.user, "select bio from public.profile_public where id = $1", [U.user2]);
+      expect(seenByOther[0].bio).toBeNull();
+      const seenBySelf = await as<{ bio: string | null }>(U.user2, "select bio from public.profile_public where id = auth.uid()");
+      expect(seenBySelf[0].bio).toBe("bio rahasia");
+    });
+  });
+
+  describe("Keanggotaan resmi", () => {
+    it("alur permohonan → persetujuan pengurus → akses ruang anggota (bukan pengurus)", async () => {
+      const lounge = await roomId("member-lounge");
+      expect(await as(U.user, "select * from public.messages where room_id = $1", [lounge])).toHaveLength(0);
+
+      const [req] = await as<{ id: string }>(U.user, "insert into public.membership_requests (message) values ('Saya ada di grup WA') returning id");
+      await expect(as(U.user, "insert into public.membership_requests (message) values ('lagi')")).rejects.toThrow();
+      await expect(as(U.user, "select public.decide_membership($1, true, 'ok')", [req.id])).rejects.toThrow(/Tidak diizinkan/);
+
+      await as(U.pengurus, "select public.decide_membership($1, true, 'Terverifikasi di grup WA')", [req.id]);
+      expect((await as(U.user, "select * from public.messages where room_id = $1", [lounge])).length).toBeGreaterThan(0);
+
+      const pengurusRoom = await roomId("koordinasi-pengurus");
+      expect(await as(U.user, "select * from public.messages where room_id = $1", [pengurusRoom])).toHaveLength(0);
+
+      const audit = await as<{ action: string }>(U.superadmin, "select action from public.audit_logs where action = 'membership.approve'");
+      expect(audit).toHaveLength(1);
+    });
+
+    it("pencabutan role langsung menutup akses", async () => {
+      await as(U.pengurus, "select public.revoke_role($1, 'member', 'Tidak lagi aktif')", [U.user]);
+      const lounge = await roomId("member-lounge");
+      expect(await as(U.user, "select * from public.messages where room_id = $1", [lounge])).toHaveLength(0);
+    });
+  });
+
+  describe("Pengurus, admin IT, moderator, superadmin", () => {
+    it("pengurus dapat membaca kanal pengurus", async () => {
+      const id = await roomId("koordinasi-pengurus");
+      const rows = await as<{ content: string }>(U.pengurus, "select content from public.messages where room_id = $1", [id]);
+      expect(rows[0].content).toBe("RAHASIA PENGURUS");
+    });
+
+    it("admin IT tidak otomatis bisa mengintip kanal privat", async () => {
+      const id = await roomId("koordinasi-pengurus");
+      expect(await as(U.adminIt, "select * from public.messages where room_id = $1", [id])).toHaveLength(0);
+      const audit = await as(U.adminIt, "select * from public.audit_logs");
+      expect(audit.length).toBeGreaterThan(0);
+    });
+
+    it("moderator dapat menghapus pesan orang lain dan tercatat di audit", async () => {
+      const id = await roomId("general-chat");
+      const [m] = await as<{ id: string }>(U.user2, "insert into public.messages (room_id, content) values ($1, 'pesan melanggar') returning id", [id]);
+      await expect(as(U.user, "select public.delete_message($1, 'iseng')", [m.id])).rejects.toThrow(/Tidak diizinkan/);
+      await as(U.moderator, "select public.delete_message($1, 'spam')", [m.id]);
+      const after = await as<{ content: string | null; deleted_at: string | null }>(U.user, "select content, deleted_at from public.messages where id = $1", [m.id]);
+      expect(after[0].content).toBeNull();
+      expect(after[0].deleted_at).not.toBeNull();
+      const audit = await as(U.superadmin, "select * from public.audit_logs where action = 'message.delete_by_moderator' and target_id = $1", [m.id]);
+      expect(audit).toHaveLength(1);
+    });
+
+    it("pengguna yang ditangguhkan tidak dapat menulis", async () => {
+      await as(U.moderator, "select public.set_user_suspended($1, true, 'spam berulang')", [U.user2]);
+      const id = await roomId("general-chat");
+      await expect(as(U.user2, "insert into public.messages (room_id, content) values ($1, 'masih bisa?')", [id]))
+        .rejects.toThrow(/row-level security/);
+      await as(U.moderator, "select public.set_user_suspended($1, false, 'banding diterima')", [U.user2]);
+    });
+
+    it("superadmin terakhir tidak bisa dicabut", async () => {
+      await expect(as(U.superadmin, "select public.revoke_role($1, 'superadmin')", [U.superadmin]))
+        .rejects.toThrow(/terakhir/);
+    });
+  });
+
+  describe("Forum", () => {
+    it("membuat topik, membalas, menandai solusi, dan mengunci", async () => {
+      const [cat] = await as<{ id: string }>(U.user, "select id from public.forum_categories where slug = 'skripsi-tugas-akhir'");
+      const [t] = await as<{ id: string; is_pinned: boolean }>(U.user,
+        "insert into public.forum_topics (category_id, title, body) values ($1, 'Cara menyusun Bab 1', 'Bagaimana urutan latar belakang yang baik?') returning id, is_pinned",
+        [cat.id]);
+      expect(t.is_pinned).toBe(false);
+
+      const [r] = await as<{ id: string }>(U.user2, "insert into public.forum_replies (topic_id, body) values ($1, 'Mulai dari fenomena umum ke khusus.') returning id", [t.id]);
+      const [topic] = await as<{ reply_count: number }>(null, "select reply_count from public.forum_topics where id = $1", [t.id]);
+      expect(topic.reply_count).toBe(1);
+
+      await expect(as(U.user2, "select public.forum_mark_solution($1, $2)", [t.id, r.id])).rejects.toThrow();
+      await as(U.user, "select public.forum_mark_solution($1, $2)", [t.id, r.id]);
+
+      await expect(as(U.user, "update public.forum_topics set is_pinned = true where id = $1", [t.id])).rejects.toThrow(/permission denied/);
+      await as(U.moderator, "select public.forum_set_flags($1, true, true)", [t.id]);
+      await expect(as(U.user2, "insert into public.forum_replies (topic_id, body) values ($1, 'telat')", [t.id]))
+        .rejects.toThrow(/row-level security/);
+    });
+  });
+
+  describe("Laporan moderasi", () => {
+    it("pelapor hanya melihat laporannya sendiri; moderator melihat semua", async () => {
+      const [m] = await as<{ id: string }>(U.user, "select id from public.messages where user_id = auth.uid() limit 1");
+      await as(U.user2, "insert into public.moderation_reports (target_type, target_id, reason) values ('message', $1, 'spam')", [m.id]);
+      expect(await as(U.user, "select * from public.moderation_reports")).toHaveLength(0);
+      expect(await as(U.user2, "select * from public.moderation_reports")).toHaveLength(1);
+      expect((await as(U.moderator, "select * from public.moderation_reports")).length).toBeGreaterThan(0);
+    });
+  });
+});
