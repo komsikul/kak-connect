@@ -6,7 +6,7 @@ import { SUPABASE_URL } from "@/lib/config";
 import { NotConfigured } from "@/components/NotConfigured";
 import { SiteFooter } from "@/components/SiteFooter";
 import { EvidenceBadge } from "@/components/EvidenceBadge";
-import { EVIDENCE, eventTitle, formatDateId, groupByYear, safeImageUrl } from "@/lib/kegiatan";
+import { EVIDENCE, eventTitle, formatDateId, groupByYear, safeImageUrl, todayJakarta } from "@/lib/kegiatan";
 import type { KakEvent } from "@/lib/types";
 
 export const metadata: Metadata = {
@@ -17,6 +17,7 @@ export const metadata: Metadata = {
 export default async function KegiatanPage() {
   const supabase = await getServerSupabase();
   if (!supabase) return <main className="px-4 py-10"><NotConfigured feature="Arsip kegiatan" /></main>;
+  const today = todayJakarta();
   const { data, error } = await supabase.from("events").select("*").eq("is_published", true).order("event_date", { ascending: false });
   const events = (data as KakEvent[]) ?? [];
   const years = groupByYear(events, (e) => e.event_date);
@@ -57,7 +58,10 @@ export default async function KegiatanPage() {
                       </div>
                       <div className="flex flex-1 flex-col gap-2 p-4">
                         <div className="flex flex-wrap items-center gap-2">
-                          <EvidenceBadge level={e.evidence} />
+                          {e.event_date >= today
+                            ? <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-fg">Akan datang</span>
+                            : <EvidenceBadge level={e.evidence} />}
+                          {e.cert_enabled && <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">Sertifikat</span>}
                         </div>
                         <h3 className="font-semibold leading-snug">{eventTitle(e)}</h3>
                         {e.subtitle && <p className="text-sm text-muted">{e.subtitle}</p>}

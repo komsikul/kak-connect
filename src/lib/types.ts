@@ -19,6 +19,10 @@ export type Message = {
   created_at: string;
   edited_at: string | null;
   deleted_at: string | null;
+  is_question?: boolean;
+  is_ai?: boolean;
+  ai_state?: "none" | "pending" | "processing" | "answered" | "failed";
+  ai_answer_for?: string | null;
   // status lokal untuk pesan yang sedang/ gagal dikirim
   _status?: "sending" | "failed";
 };
@@ -101,6 +105,10 @@ export type KakEvent = {
   gallery: string[];
   evidence_note: string | null;
   is_published: boolean;
+  registration_url?: string | null;
+  cert_enabled?: boolean;
+  cert_template_url?: string | null;
+  cert_signers?: Array<{ name: string; title: string }>;
 };
 
 export type Program = {
@@ -127,4 +135,38 @@ export type Scholarship = {
   summary: string | null;
   poster_url: string | null;
   is_published: boolean;
+};
+
+// ---------- Tahap 3 ----------
+export type Announcement = {
+  id: string; title: string; body: string; link_url: string | null; link_label: string | null;
+  is_pinned: boolean; is_published: boolean; created_at: string;
+};
+
+export type MentoringRequest = {
+  id: string; user_id: string | null;
+  category: "skripsi" | "penelitian" | "beasiswa" | "karier" | "teknologi" | "lainnya";
+  topic: string; details: string; contact: string | null;
+  status: "baru" | "diproses" | "terhubung" | "selesai" | "dibatalkan";
+  mentor_name: string | null; pengurus_note: string | null; created_at: string; updated_at: string;
+};
+export const MENTORING_CATEGORY: Record<MentoringRequest["category"], string> = {
+  skripsi: "Skripsi & tugas akhir", penelitian: "Penelitian & publikasi", beasiswa: "Beasiswa & studi lanjut",
+  karier: "Karier & magang", teknologi: "Teknologi & AI", lainnya: "Lainnya",
+};
+export const MENTORING_STATUS: Record<MentoringRequest["status"], string> = {
+  baru: "Baru", diproses: "Sedang dicarikan mentor", terhubung: "Terhubung dengan mentor", selesai: "Selesai", dibatalkan: "Dibatalkan",
+};
+
+export type Poll = { id: string; question: string; description: string | null; is_open: boolean; closes_at: string | null; is_published: boolean; created_at: string };
+export type PollOption = { id: string; poll_id: string; label: string; sort_order: number };
+
+export type AppNotification = {
+  id: string; kind: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string;
+};
+
+export type CertSigner = { name: string; title: string };
+export type CertificatePrint = {
+  serial: string; name_on_cert: string; issued_at: string; event_title: string; event_subtitle: string | null;
+  event_kind: string; event_number: number | null; event_date: string; template_url: string | null; signers: CertSigner[];
 };

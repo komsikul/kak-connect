@@ -44,6 +44,21 @@ async function as<T = Record<string, unknown>>(uid: string | null, sql: string, 
   }
 }
 
+/** Menjalankan query sebagai server (kunci rahasia / service_role). */
+async function asService<T = Record<string, unknown>>(sql: string, params: unknown[] = []) {
+  await db.query("begin");
+  try {
+    await db.query("set local role service_role");
+    await db.query("select set_config('request.jwt.claim.sub', '', true)");
+    const res = await db.query(sql, params);
+    await db.query("commit");
+    return res.rows as T[];
+  } catch (e) {
+    await db.query("rollback");
+    throw e;
+  }
+}
+
 async function roomId(slug: string) {
   const r = await db.query("select id from public.rooms where slug = $1", [slug]);
   return r.rows[0].id as string;
@@ -350,6 +365,171 @@ describe.skipIf(!ADMIN_URL)("Keamanan database KAK Connect", () => {
     it("hanya pengurus yang bisa mengunggah ke bucket media", async () => {
       await expect(as(U.user, "insert into storage.objects (bucket_id, name) values ('media', 'kegiatan/x.webp')")).rejects.toThrow(/row-level security/);
       await as(U.pengurus, "insert into storage.objects (bucket_id, name) values ('media', 'kegiatan/x.webp')");
+    });
+  });
+  describe("Tahap 3: Asisten AI", () => {
+    it("AI mati secara bawaan: pertanyaan ditolak", async () => {
+      const room = await roomId("academic-support");
+      await expect(as(U.user, "insert into public.messages (room_id, content, is_question) values ($1, 'Bagaimana cara menulis latar belakang skripsi?', true)", [room]))
+        .rejects.toThrow(/belum aktif/);
+    });
+
+    it("pengguna biasa tidak bisa menyalakan AI atau memalsukan jawaban AI", async () => {
+      const room = await roomId("academic-support");
+      await expect(as(U.user, "select public.set_room_ai($1, true)", [room])).rejects.toThrow(/Tidak diizinkan/);
+      await expect(as(U.user, "select public.set_ai_settings(true, 50, 3)")).rejects.toThrow(/Tidak diizinkan/);
+      await expect(as(U.user, "insert into public.messages (room_id, content, is_ai) values ($1, 'palsu', true)", [room]))
+        .rejects.toThrow(/permission denied/);
+      await expect(as(U.user, "select * from public.ai_claim_question(gen_random_uuid(), auth.uid())")).rejects.toThrow(/permission denied/);
+    });
+
+    it("AI tidak boleh dinyalakan di #general-chat dan #ask-a-mentor", async () => {
+      const g = await roomId("general-chat");
+      const a = await roomId("ask-a-mentor");
+      await expect(as(U.superadmin, "select public.set_room_ai($1, true)", [g])).rejects.toThrow(/tidak boleh/);
+      await expect(as(U.superadmin, "select public.set_room_ai($1, true)", [a])).rejects.toThrow(/tidak boleh/);
+    });
+
+    it("alur lengkap: persetujuan 18+, satu jawaban awal, kuota, notifikasi", async () => {
+      const room = await roomId("academic-support");
+      await as(U.adminIt, "select public.set_ai_settings(true, 5, 1)");
+      await as(U.adminIt, "select public.set_room_ai($1, true)", [room]);
+
+      await expect(as(U.user, "insert into public.messages (room_id, content, is_question) values ($1, 'Bagaimana cara menulis latar belakang skripsi?', true)", [room]))
+        .rejects.toThrow(/Setujui/);
+      await expect(as(U.user, "insert into public.ai_consents (adult_confirmed) values (false)")).rejects.toThrow();
+      await as(U.user, "insert into public.ai_consents (adult_confirmed) values (true)");
+
+      const [q] = await as<{ id: string; ai_state: string }>(U.user,
+        "insert into public.messages (room_id, content, is_question) values ($1, 'Bagaimana cara menulis latar belakang skripsi?', true) returning id, ai_state", [room]);
+      expect(q.ai_state).toBe("pending");
+
+      // Orang lain tidak bisa meminta jawaban untuk pertanyaan milik user
+      await expect(asService("select * from public.ai_claim_question($1, $2)", [q.id, U.user2])).rejects.toThrow(/Tidak diizinkan/);
+
+      const claim = await asService<{ content: string }>("select * from public.ai_claim_question($1, $2)", [q.id, U.user]);
+      expect(claim[0].content).toContain("latar belakang");
+      await expect(asService("select * from public.ai_claim_question($1, $2)", [q.id, U.user])).rejects.toThrow(/sudah diproses/);
+
+      await asService("select public.ai_finish_question($1, $2)", [q.id, "Mulailah dari fenomena umum ke masalah khusus."]);
+      await expect(asService("select public.ai_finish_question($1, $2)", [q.id, "jawaban kedua"])).rejects.toThrow();
+
+      const answers = await as<{ is_ai: boolean; user_id: string | null }>(null,
+        "select is_ai, user_id from public.messages where ai_answer_for = $1", [q.id]);
+      expect(answers).toEqual([{ is_ai: true, user_id: null }]);
+
+      const notif = await as<{ kind: string }>(U.user, "select kind from public.notifications where kind = 'ai_answer'");
+      expect(notif).toHaveLength(1);
+      expect(await as(U.user2, "select * from public.notifications where kind = 'ai_answer'")).toHaveLength(0);
+
+      // Jatah per orang 1/hari → pertanyaan kedua ditolak saat diproses
+      const [q2] = await as<{ id: string }>(U.user,
+        "insert into public.messages (room_id, content, is_question) values ($1, 'Apa bedanya penelitian kualitatif dan kuantitatif?', true) returning id", [room]);
+      await expect(asService("select * from public.ai_claim_question($1, $2)", [q2.id, U.user])).rejects.toThrow(/jatah/);
+
+      const usage = await as<{ u: { answered: number } }>(U.adminIt, "select public.ai_usage_today() as u");
+      expect(usage[0].u.answered).toBe(1);
+      expect(await as(U.user, "select * from public.ai_requests where user_id <> auth.uid()")).toHaveLength(0);
+
+      await as(U.adminIt, "select public.set_ai_settings(false, 0, 0)");
+    });
+  });
+
+  describe("Tahap 3: notifikasi, pengumuman, mentoring, polling", () => {
+    it("balasan forum memberi notifikasi ke penulis topik, hanya bisa dibaca pemiliknya", async () => {
+      const [cat] = await as<{ id: string }>(U.user, "select id from public.forum_categories where slug = 'karier-magang'");
+      const [t] = await as<{ id: string }>(U.member,
+        "insert into public.forum_topics (category_id, title, body) values ($1, 'Tips wawancara magang', 'Apa yang biasanya ditanyakan saat wawancara?') returning id", [cat.id]);
+      await as(U.user2, "insert into public.forum_replies (topic_id, body) values ($1, 'Siapkan cerita proyekmu.')", [t.id]);
+      const mine = await as<{ link: string }>(U.member, "select link from public.notifications where kind = 'forum_reply'");
+      expect(mine[0].link).toBe(`/forum/t/${t.id}`);
+      expect(await as(U.user2, "select * from public.notifications where kind = 'forum_reply'")).toHaveLength(0);
+      await as(U.member, "select public.mark_notifications_read(null)");
+      expect(await as(U.member, "select * from public.notifications where read_at is null")).toHaveLength(0);
+      await expect(as(U.user2, "insert into public.notifications (user_id, kind, title) values ($1, 'info', 'palsu')", [U.member])).rejects.toThrow(/permission denied/);
+    });
+
+    it("pengumuman: publik membaca, hanya pengurus menulis", async () => {
+      await expect(as(U.user, "insert into public.announcements (title, body) values ('Halo semua', 'Isi pengumuman')")).rejects.toThrow(/row-level security/);
+      await as(U.pengurus, "insert into public.announcements (title, body) values ('Webinar #6 segera', 'Catat tanggalnya ya')");
+      await as(U.pengurus, "insert into public.announcements (title, body, is_published) values ('Draf internal', 'Belum diumumkan', false)");
+      const pub = await as<{ title: string }>(null, "select title from public.announcements");
+      expect(pub.map((a) => a.title)).toEqual(["Webinar #6 segera"]);
+      await expect(as(U.pengurus, "insert into public.announcements (title, body, link_url) values ('Tautan', 'Isi', 'javascript:alert(1)')")).rejects.toThrow(/check/);
+    });
+
+    it("mentoring: pemohon & pengurus saja yang melihat; kontak dihapus saat selesai", async () => {
+      const [r] = await as<{ id: string; status: string }>(U.user,
+        "insert into public.mentoring_requests (category, topic, details, contact) values ('skripsi', 'Bingung Bab 2', 'Saya kesulitan menyusun kajian pustaka.', 'IG @contoh') returning id, status", []);
+      expect(r.status).toBe("baru");
+      expect(await as(U.user2, "select * from public.mentoring_requests")).toHaveLength(0);
+      expect(await as(U.moderator, "select * from public.mentoring_requests")).toHaveLength(0);
+      await expect(as(U.user, "update public.mentoring_requests set status = 'selesai' where id = $1", [r.id])).rejects.toThrow(/permission denied/);
+      await expect(as(U.user, "select public.set_mentoring_status($1, 'terhubung', 'Mentor X', null)", [r.id])).rejects.toThrow(/Tidak diizinkan/);
+      await as(U.pengurus, "select public.set_mentoring_status($1, 'selesai', 'Kak Mentor', 'Sudah dihubungkan')", [r.id]);
+      const [after] = await as<{ contact: string | null; status: string }>(U.user, "select contact, status from public.mentoring_requests where id = $1", [r.id]);
+      expect(after).toEqual({ contact: null, status: "selesai" });
+      expect(await as(U.user, "select * from public.notifications where kind = 'mentoring'")).toHaveLength(1);
+    });
+
+    it("polling: satu suara per orang (bisa diganti), hasil agregat publik, suara orang lain rahasia", async () => {
+      const [p] = await as<{ id: string }>(U.pengurus, "insert into public.polls (question) values ('Tema webinar berikutnya?') returning id");
+      const opts = await as<{ id: string }>(U.pengurus,
+        "insert into public.poll_options (poll_id, label, sort_order) values ($1, 'Beasiswa LN', 1), ($1, 'Statistik SPSS', 2) returning id", [p.id]);
+      await expect(as(U.user, "insert into public.poll_options (poll_id, label) values ($1, 'Pilihanku')", [p.id])).rejects.toThrow(/row-level security/);
+      await expect(as(null, "select public.vote_poll($1, $2)", [p.id, opts[0].id])).rejects.toThrow();
+      await as(U.user, "select public.vote_poll($1, $2)", [p.id, opts[0].id]);
+      await as(U.user, "select public.vote_poll($1, $2)", [p.id, opts[1].id]);
+      await as(U.user2, "select public.vote_poll($1, $2)", [p.id, opts[1].id]);
+      const res = await as<{ votes: number }>(null, "select votes from public.poll_results($1)", [p.id]);
+      expect(res.map((r) => r.votes)).toEqual([0, 2]);
+      expect(await as(U.user2, "select * from public.poll_votes where user_id <> auth.uid()")).toHaveLength(0);
+      await as(U.pengurus, "update public.polls set is_open = false where id = $1", [p.id]);
+      await expect(as(U.user, "select public.vote_poll($1, $2)", [p.id, opts[0].id])).rejects.toThrow(/ditutup/);
+    });
+  });
+
+  describe("Tahap 3: daftar hadir & sertifikat", () => {
+    it("RSVP hanya untuk kegiatan yang akan datang", async () => {
+      const [past] = await as<{ id: string }>(null, "select id from public.events where number = 1");
+      await expect(as(U.user, "insert into public.event_rsvps (event_id) values ($1)", [past.id])).rejects.toThrow(/row-level security/);
+      const [ev] = await as<{ id: string }>(U.pengurus,
+        "insert into public.events (slug, title, event_date) values ('webinar-uji-6', 'Webinar uji', (now() + interval '7 days')::date) returning id");
+      await as(U.user, "insert into public.event_rsvps (event_id) values ($1)", [ev.id]);
+      await as(U.user2, "insert into public.event_rsvps (event_id) values ($1)", [ev.id]);
+      const [c] = await as<{ n: number }>(null, "select public.event_rsvp_count($1) as n", [ev.id]);
+      expect(c.n).toBe(2);
+      expect(await as(U.user, "select * from public.event_rsvps where event_id = $1", [ev.id])).toHaveLength(1);
+    });
+
+    it("sertifikat: kode hadir wajib benar, batas percobaan, satu per orang, verifikasi publik", async () => {
+      const [ev] = await as<{ id: string }>(U.pengurus,
+        "insert into public.events (slug, kind, number, title, event_date, cert_enabled) values ('webinar-7-uji', 'webinar', 7, 'Webinar Tujuh', current_date, true) returning id");
+      await expect(as(U.user, "select public.set_cert_code($1, 'HADIR7', 3)", [ev.id])).rejects.toThrow(/Tidak diizinkan/);
+      await as(U.pengurus, "select public.set_cert_code($1, 'HADIR7', 3)", [ev.id]);
+      expect(await as(U.user, "select * from public.event_cert_codes")).toHaveLength(0);
+      await expect(as(null, "select public.claim_certificate($1, 'HADIR7', 'Pengunjung')", [ev.id])).rejects.toThrow();
+
+      const bad = await as<{ r: { ok: boolean } }>(U.user2, "select public.claim_certificate($1, 'SALAH', 'Uji Dua') as r", [ev.id]);
+      expect(bad[0].r.ok).toBe(false);
+
+      const ok = await as<{ r: { ok: boolean; serial: string } }>(U.user, "select public.claim_certificate($1, 'hadir7', '  Uji   Satu ') as r", [ev.id]);
+      expect(ok[0].r.ok).toBe(true);
+      expect(ok[0].r.serial).toMatch(/^KAK-\d{4}-W07-[0-9A-F]{8}$/);
+      const again = await as<{ r: { serial: string; already: boolean } }>(U.user, "select public.claim_certificate($1, 'HADIR7', 'Nama Lain') as r", [ev.id]);
+      expect(again[0].r).toMatchObject({ serial: ok[0].r.serial, already: true });
+
+      const v = await as<{ name_on_cert: string; event_title: string }>(null, "select * from public.verify_certificate($1)", [ok[0].r.serial.toLowerCase()]);
+      expect(v[0]).toMatchObject({ name_on_cert: "Uji Satu", event_title: "Webinar Tujuh" });
+      expect(await as(U.user2, "select * from public.certificate_print_data($1)", [ok[0].r.serial])).toHaveLength(0);
+      expect(await as(U.user, "select * from public.certificate_print_data($1)", [ok[0].r.serial])).toHaveLength(1);
+      await expect(as(U.user, "update public.certificates set name_on_cert = 'Ganti' where serial = $1 returning id", [ok[0].r.serial]))
+        .resolves.toHaveLength(0);
+
+      for (let i = 0; i < 5; i++) await as(U.spammer, "select public.claim_certificate($1, 'TEBAK', 'Spam Mer')", [ev.id]);
+      const locked = await as<{ r: { ok: boolean; error: string } }>(U.spammer, "select public.claim_certificate($1, 'HADIR7', 'Spam Mer') as r", [ev.id]);
+      expect(locked[0].r).toMatchObject({ ok: false });
+      expect(locked[0].r.error).toMatch(/Terlalu banyak/);
     });
   });
 });

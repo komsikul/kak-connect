@@ -17,6 +17,11 @@ export default function PrivacyPage() {
           <li>Nama tampilan dan foto profil. Jika masuk dengan Google, nama dan foto Google dipakai sebagai nilai awal dan dapat kamu ubah kapan saja.</li>
           <li>Pesan chat, topik dan balasan forum, reaksi, serta laporan yang kamu kirim.</li>
           <li>Catatan teknis seperlunya untuk keamanan (mis. pembatasan pengiriman beruntun) dan log audit tindakan pengurus/moderator.</li>
+          <li>Notifikasi di situs (mis. balasan forum), disimpan maksimal 100 terbaru per akun.</li>
+          <li>Tanda “Saya ikut” pada kegiatan. Hanya jumlahnya yang ditampilkan ke publik; daftar namanya hanya dilihat pengurus.</li>
+          <li>Suara polling. Hanya jumlah suara per pilihan yang ditampilkan; pilihanmu tidak terlihat oleh pengguna lain.</li>
+          <li>Permintaan mentoring: bidang, topik, cerita singkat, dan kontak opsional. Hanya kamu dan pengurus yang bisa melihatnya. Kontak otomatis dihapus saat permintaan selesai atau dibatalkan.</li>
+          <li>Sertifikat: nama di sertifikat, kegiatan, dan nomor sertifikat. Siapa pun yang memegang nomor/QR sertifikat dapat memeriksa keasliannya (nama, kegiatan, dan tanggal).</li>
         </ul>
 
         <h2>Data yang TIDAK kami minta</h2>
@@ -34,7 +39,12 @@ export default function PrivacyPage() {
           <li>Supabase: basis data, autentikasi, dan penyimpanan foto profil.</li>
           <li>Layanan email (Brevo) untuk mengirim kode masuk.</li>
           <li>Google, jika kamu memilih masuk dengan Google.</li>
-          <li>Asisten AI saat ini <strong>tidak aktif</strong>. Jika kelak diaktifkan di kanal tertentu, kamu akan diminta persetujuan terlebih dahulu, dan hanya teks pertanyaan publik yang diproses (tanpa nama, foto, atau email).</li>
+          <li>
+            Asisten AI (Google Gemini, paket gratis) hanya dipakai bila kamu menekan <strong>Ajukan Pertanyaan</strong> di kanal yang mengaktifkannya,
+            setelah menyetujui ketentuannya (termasuk konfirmasi usia 18+). Hanya <strong>teks pertanyaan</strong> yang dikirim. Nama, foto, email,
+            dan isi chat lain tidak ikut. Email, nomor HP, tautan, dan deretan angka panjang disamarkan otomatis sebelum dikirim. Pada paket gratis,
+            Google dapat memakai teks yang dikirim untuk meningkatkan layanannya, jadi jangan menulis hal rahasia. Jawaban AI ditandai jelas dan bisa keliru.
+          </li>
         </ul>
 
         <h2>Hak kamu</h2>

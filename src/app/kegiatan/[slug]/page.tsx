@@ -6,7 +6,8 @@ import { getServerSupabase } from "@/lib/supabase/server";
 import { SUPABASE_URL } from "@/lib/config";
 import { SiteFooter } from "@/components/SiteFooter";
 import { EvidenceBadge } from "@/components/EvidenceBadge";
-import { EVIDENCE, eventTitle, formatDateId, safeImageUrl } from "@/lib/kegiatan";
+import { EventActions } from "@/components/EventActions";
+import { EVIDENCE, eventTitle, formatDateId, safeImageUrl, todayJakarta } from "@/lib/kegiatan";
 import type { KakEvent } from "@/lib/types";
 import { avatarHue, initials } from "@/lib/utils";
 
@@ -76,6 +77,10 @@ export default async function KegiatanDetail(props: PageProps<"/kegiatan/[slug]"
             )}
 
             {e.description && <p className="mt-6 whitespace-pre-line leading-relaxed">{e.description}</p>}
+
+            <EventActions eventId={e.id} slug={e.slug} upcoming={e.event_date >= todayJakarta()}
+              registrationUrl={e.registration_url && /^https?:\/\//.test(e.registration_url) ? e.registration_url : null}
+              certEnabled={Boolean(e.cert_enabled)} />
 
             <section className="mt-6 rounded-2xl border border-line bg-surface p-4 text-sm" aria-labelledby="bukti">
               <h2 id="bukti" className="font-semibold">Bukti kegiatan</h2>

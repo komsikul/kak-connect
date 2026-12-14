@@ -7,8 +7,9 @@ import { useToast } from "@/components/Toast";
 import { ROLE_LABELS, cn, friendlyError, timeAgo } from "@/lib/utils";
 import { REPORT_REASONS } from "@/lib/types";
 import { EventsTab, ProgramsTab, ScholarshipsTab } from "./ContentTabs";
+import { AI_ROOMS, AiPanel, AnnouncementsTab, MentoringTab, PollsTab } from "./CommunityTabs";
 
-type Tab = "laporan" | "keanggotaan" | "kegiatan" | "program" | "beasiswa" | "pengguna" | "kanal" | "audit";
+type Tab = "laporan" | "keanggotaan" | "pengumuman" | "kegiatan" | "mentoring" | "polling" | "program" | "beasiswa" | "pengguna" | "kanal" | "audit";
 
 export function AdminDashboard() {
   const { supabase, user, hasRole, loading } = useAuth();
@@ -20,11 +21,14 @@ export function AdminDashboard() {
   const tabs: Array<{ id: Tab; label: string; show: boolean }> = [
     { id: "laporan", label: "Laporan", show: isMod },
     { id: "keanggotaan", label: "Keanggotaan", show: isPengurus },
-    { id: "kegiatan", label: "Kegiatan", show: isPengurus },
+    { id: "pengumuman", label: "Pengumuman", show: isPengurus },
+    { id: "kegiatan", label: "Kegiatan & Sertifikat", show: isPengurus },
+    { id: "mentoring", label: "Mentoring", show: isPengurus },
+    { id: "polling", label: "Polling", show: isPengurus },
     { id: "program", label: "Program", show: isPengurus },
     { id: "beasiswa", label: "Info beasiswa", show: isPengurus },
     { id: "pengguna", label: "Pengguna & Role", show: isPengurus || isMod || isTech },
-    { id: "kanal", label: "Kanal", show: isTech || isPengurus },
+    { id: "kanal", label: "Kanal & AI", show: isTech || isPengurus },
     { id: "audit", label: "Log audit", show: isTech },
   ];
   const visible = tabs.filter((t) => t.show);
@@ -57,7 +61,10 @@ export function AdminDashboard() {
       <div className="mt-6">
         {current === "laporan" && <ReportsTab />}
         {current === "keanggotaan" && <MembershipTab />}
+        {current === "pengumuman" && <AnnouncementsTab />}
         {current === "kegiatan" && <EventsTab />}
+        {current === "mentoring" && <MentoringTab />}
+        {current === "polling" && <PollsTab />}
         {current === "program" && <ProgramsTab />}
         {current === "beasiswa" && <ScholarshipsTab />}
         {current === "pengguna" && <UsersTab canAssign={isSuper} canApproveMember={isPengurus} canSuspend={isMod} />}
@@ -325,10 +332,19 @@ function RoomsTab({ canToggle }: { canToggle: boolean }) {
     load();
   };
 
+  const toggleAi = async (r: RRow) => {
+    if (!supabase) return;
+    const { error } = await supabase.rpc("set_room_ai", { p_room: r.id, p_enabled: !r.ai_enabled });
+    if (error) return toast(friendlyError(error), "error");
+    toast(r.ai_enabled ? `AI dimatikan di #${r.name}.` : `AI dinyalakan di #${r.name}.`, "success");
+    load();
+  };
+
   const accessLabel: Record<string, string> = { public: "Publik", member: "Anggota", pengurus: "Pengurus" };
   return rows === null ? <div className="skeleton h-40" /> : (
     <div>
-      <p className="mb-3 text-xs text-muted">Asisten AI belum aktif (Tahap 3). Kolom AI disiapkan agar bisa diatur per kanal nanti.</p>
+      <AiPanel />
+      <p className="mb-3 text-xs text-muted">AI hanya bisa dinyalakan di #scholarship-discussion, #academic-support, #technology-and-ai, dan #career-and-growth (sesuai kesepakatan pengurus).</p>
       <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
         {rows.map((r) => (
           <li key={r.id} className="flex items-center gap-3 p-4 text-sm">
@@ -337,6 +353,11 @@ function RoomsTab({ canToggle }: { canToggle: boolean }) {
               <p className="text-xs text-muted">{accessLabel[r.access]}{r.guest_readable ? " · bisa dibaca tamu" : ""} · AI {r.ai_enabled ? "aktif" : "mati"}</p>
             </div>
             <span className={cn("rounded-full px-2 py-0.5 text-xs", r.is_active ? "bg-success/15 text-success" : "bg-surface-3 text-muted")}>{r.is_active ? "Aktif" : "Nonaktif"}</span>
+            {AI_ROOMS.includes(r.slug) && (
+              <button onClick={() => toggleAi(r)} className={cn("h-9 rounded-lg border px-3", r.ai_enabled ? "border-accent text-accent" : "border-line")}>
+                {r.ai_enabled ? "Matikan AI" : "Nyalakan AI"}
+              </button>
+            )}
             {canToggle && <button onClick={() => toggle(r)} className="h-9 rounded-lg border border-line px-3">{r.is_active ? "Nonaktifkan" : "Aktifkan"}</button>}
           </li>
         ))}

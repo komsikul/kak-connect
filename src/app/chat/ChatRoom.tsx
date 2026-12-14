@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowLeft, CornerUpLeft, Flag, Globe, Lock, Pencil, RotateCcw, Search, SendHorizontal, SmilePlus, Trash2, Users, WifiOff, X,
+  ArrowDown, ArrowLeft, Bot, CornerUpLeft, Flag, Globe, HelpCircle, Lock, Pencil, RotateCcw, Search, SendHorizontal, SmilePlus, Sparkles, Trash2, Users, WifiOff, X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { Avatar } from "@/components/Avatar";
+import { AiConsentDialog } from "@/components/AiConsentDialog";
 import { ReportDialog } from "@/components/ReportDialog";
 import { RichText } from "@/components/RichText";
 import { useToast } from "@/components/Toast";
@@ -45,6 +46,27 @@ export function ChatRoom({ room }: { room: Room }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Message[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // Asisten AI (hanya lewat tombol "Ajukan Pertanyaan")
+  const [aiGlobal, setAiGlobal] = useState(false);
+  const [askMode, setAskMode] = useState(false);
+  const [hasConsent, setHasConsent] = useState<boolean | null>(null);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [asking, setAsking] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (!supabase || !user || !room.ai_enabled) return;
+    let alive = true;
+    (async () => {
+      const [{ data: s }, { data: c }] = await Promise.all([
+        supabase.from("app_settings").select("value").eq("key", "ai").maybeSingle(),
+        supabase.from("ai_consents").select("user_id").eq("user_id", user.id).maybeSingle(),
+      ]);
+      if (!alive) return;
+      setAiGlobal(Boolean((s?.value as { enabled?: boolean } | null)?.enabled));
+      setHasConsent(Boolean(c));
+    })();
+    return () => { alive = false; };
+  }, [supabase, user, room.ai_enabled]);
+  const aiAvailable = room.ai_enabled && aiGlobal && Boolean(user) && !profile?.is_suspended;
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
@@ -195,18 +217,36 @@ export function ChatRoom({ room }: { room: Room }) {
   }, [reactions]);
 
   // ---------- Aksi ----------
-  const send = async (content: string, replyId: string | null, tempId?: string) => {
+  const requestAi = async (messageId: string) => {
+    setAsking((a) => ({ ...a, [messageId]: true }));
+    try {
+      const res = await fetch("/api/ai/jawab", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId }),
+      });
+      const out = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) toast(out.error ?? "AI belum bisa menjawab. Mentor tetap bisa membantu.", "error");
+    } catch {
+      toast("Koneksi terputus saat meminta jawaban AI.", "error");
+    } finally {
+      setAsking((a) => ({ ...a, [messageId]: false }));
+    }
+  };
+
+  const send = async (content: string, replyId: string | null, tempId?: string, isQuestion = false) => {
     if (!supabase || !user) return;
     const id = tempId ?? `tmp-${crypto.randomUUID()}`;
     const temp: Message = {
       id, room_id: room.id, user_id: user.id, content, reply_to_id: replyId,
       created_at: new Date().toISOString(), edited_at: null, deleted_at: null, _status: "sending",
+      is_question: isQuestion, ai_state: isQuestion ? "pending" : "none",
     };
     setMessages((prev) => sortAsc([...prev.filter((m) => m.id !== id), temp]));
     atBottom.current = true;
     const { data, error } = await supabase
       .from("messages")
-      .insert({ room_id: room.id, content, reply_to_id: replyId })
+      .insert(isQuestion ? { room_id: room.id, content, reply_to_id: replyId, is_question: true } : { room_id: room.id, content, reply_to_id: replyId })
       .select()
       .single();
     if (error) {
@@ -216,6 +256,7 @@ export function ChatRoom({ room }: { room: Room }) {
     }
     setMessages((prev) => prev.filter((m) => m.id !== id));
     upsert([data as Message]);
+    if (isQuestion) await requestAi((data as Message).id);
   };
 
   const submit = async (e?: React.FormEvent) => {
@@ -234,10 +275,16 @@ export function ChatRoom({ room }: { room: Room }) {
       setText("");
       return;
     }
+    const isQuestion = askMode && aiAvailable;
+    if (isQuestion) {
+      if (content.length < 15) return toast("Tulis pertanyaan minimal 15 karakter agar bisa dijawab.", "error");
+      if (!hasConsent) { setConsentOpen(true); return; }
+    }
     setText("");
     const replyId = replyTo?.id ?? null;
     setReplyTo(null);
-    await send(content, replyId);
+    if (isQuestion) setAskMode(false);
+    await send(content, replyId, undefined, isQuestion);
     inputRef.current?.focus();
   };
 
@@ -297,6 +344,7 @@ export function ChatRoom({ room }: { room: Room }) {
 
   const AccessIcon = room.access === "public" ? Globe : room.access === "member" ? Users : Lock;
   const nameOf = (uid: string | null) => (uid ? profiles[uid]?.display_name ?? "…" : "Pengguna terhapus");
+  const authorOf = (m: Message) => (m.is_ai ? "Asisten AI KAK" : nameOf(m.user_id));
 
   // ---------- Render ----------
   return (
@@ -333,7 +381,7 @@ export function ChatRoom({ room }: { room: Room }) {
               {results.map((m) => (
                 <li key={m.id}>
                   <button type="button" onClick={() => jumpTo(m.id)} className="w-full rounded-lg p-2 text-left text-sm hover:bg-surface-2">
-                    <span className="font-medium">{nameOf(m.user_id)}</span>{" "}
+                    <span className="font-medium">{authorOf(m)}</span>{" "}
                     <span className="text-xs text-muted">{dayLabel(m.created_at)} {clockTime(m.created_at)}</span>
                     <p className="line-clamp-2 text-muted">{m.content}</p>
                   </button>
@@ -380,7 +428,7 @@ export function ChatRoom({ room }: { room: Room }) {
               {messages.map((m, i) => {
                 const prev = messages[i - 1];
                 const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString();
-                const compact = !newDay && prev && prev.user_id === m.user_id && !m.reply_to_id && !prev.deleted_at &&
+                const compact = !newDay && prev && prev.user_id === m.user_id && !m.reply_to_id && !prev.deleted_at && !m.is_ai && !prev.is_ai && !m.is_question &&
                   new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60 * 1000;
                 const own = Boolean(user && m.user_id === user.id);
                 const p = m.user_id ? profiles[m.user_id] : undefined;
@@ -402,12 +450,16 @@ export function ChatRoom({ room }: { room: Room }) {
                       className={cn("group relative flex gap-3 rounded-xl px-2 transition-colors hover:bg-surface/70", compact ? "py-0.5" : "mt-2 py-1.5", showActions && "bg-surface/70")}
                     >
                       <div className="w-9 shrink-0">
-                        {!compact && <Avatar name={p?.display_name ?? (m.user_id ? "" : "?")} avatar={p?.avatar} mode={p?.avatar_mode} seed={m.user_id ?? m.id} size={36} />}
+                        {!compact && (m.is_ai
+                          ? <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft text-accent" aria-hidden><Bot size={20} /></span>
+                          : <Avatar name={p?.display_name ?? (m.user_id ? "" : "?")} avatar={p?.avatar} mode={p?.avatar_mode} seed={m.user_id ?? m.id} size={36} />)}
                       </div>
                       <div className="min-w-0 flex-1">
                         {!compact && (
                           <p className="flex flex-wrap items-baseline gap-x-2">
-                            <span className={cn("font-semibold", !m.user_id && "italic text-muted")}>{nameOf(m.user_id)}</span>
+                            <span className={cn("font-semibold", !m.user_id && !m.is_ai && "italic text-muted")}>{authorOf(m)}</span>
+                            {m.is_ai && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">AI</span>}
+                            {m.is_question && <span className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] text-muted"><HelpCircle size={11} /> Pertanyaan</span>}
                             <time dateTime={m.created_at} className="text-[11px] text-muted">{clockTime(m.created_at)}</time>
                           </p>
                         )}
@@ -415,7 +467,7 @@ export function ChatRoom({ room }: { room: Room }) {
                           <button type="button" onClick={(e) => { e.stopPropagation(); jumpTo(replied.id); }}
                             className="mb-1 flex max-w-full items-center gap-1.5 rounded-lg border-l-2 border-accent bg-surface-2 px-2 py-1 text-left text-xs text-muted">
                             <CornerUpLeft size={12} className="shrink-0" />
-                            <span className="font-medium text-fg">{nameOf(replied.user_id)}</span>
+                            <span className="font-medium text-fg">{authorOf(replied)}</span>
                             <span className="truncate">{replied.deleted_at ? "Pesan dihapus" : replied.content}</span>
                           </button>
                         )}
@@ -424,10 +476,28 @@ export function ChatRoom({ room }: { room: Room }) {
                           {deleted ? <span className="italic text-muted">Pesan ini telah dihapus.</span> : <RichText text={m.content ?? ""} />}
                           {m.edited_at && !deleted && <span className="ml-1 text-[11px] text-muted">(diedit)</span>}
                         </div>
+                        {m.is_ai && !deleted && (
+                          <p className="mt-1 text-[11px] text-muted">
+                            Jawaban awal dari AI, bisa keliru dan belum diperiksa mentor. Cek ulang ke sumber resmi, dan silakan mentor/anggota menambahkan.
+                          </p>
+                        )}
+                        {m.is_question && !deleted && !m._status && (
+                          <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                            {m.ai_state === "answered" && <><Sparkles size={12} /> Sudah mendapat jawaban awal AI. Jawaban manusia tetap ditunggu.</>}
+                            {(m.ai_state === "processing" || asking[m.id]) && m.ai_state !== "answered" && <><Sparkles size={12} className="animate-pulse" /> AI sedang menyiapkan jawaban…</>}
+                            {m.ai_state === "pending" && !asking[m.id] && <>Menunggu jawaban.</>}
+                            {m.ai_state === "failed" && !asking[m.id] && <>AI belum bisa menjawab. Mentor dan anggota tetap bisa membantu.</>}
+                            {own && (m.ai_state === "pending" || m.ai_state === "failed") && !asking[m.id] && aiAvailable && (
+                              <button type="button" className="font-semibold text-accent underline" onClick={(e) => { e.stopPropagation(); requestAi(m.id); }}>
+                                Minta jawaban AI
+                              </button>
+                            )}
+                          </p>
+                        )}
                         {m._status === "failed" && (
                           <p className="mt-1 flex items-center gap-2 text-xs text-danger">
                             Gagal terkirim.
-                            <button type="button" className="font-semibold underline" onClick={(e) => { e.stopPropagation(); send(m.content ?? "", m.reply_to_id, m.id); }}>Coba lagi</button>
+                            <button type="button" className="font-semibold underline" onClick={(e) => { e.stopPropagation(); send(m.content ?? "", m.reply_to_id, m.id, Boolean(m.is_question)); }}>Coba lagi</button>
                             <button type="button" className="underline" onClick={(e) => { e.stopPropagation(); setMessages((prev) => prev.filter((x) => x.id !== m.id)); }}>Buang</button>
                           </p>
                         )}
@@ -499,14 +569,32 @@ export function ChatRoom({ room }: { room: Room }) {
               <div className="mb-2 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-1.5 text-xs">
                 {editing ? <Pencil size={14} /> : <CornerUpLeft size={14} />}
                 <span className="truncate text-muted">
-                  {editing ? "Mengedit pesan" : <>Membalas <strong className="text-fg">{nameOf(replyTo!.user_id)}</strong>: {replyTo!.content}</>}
+                  {editing ? "Mengedit pesan" : <>Membalas <strong className="text-fg">{authorOf(replyTo!)}</strong>: {replyTo!.content}</>}
                 </span>
                 <button type="button" onClick={() => { setReplyTo(null); if (editing) { setEditing(null); setText(""); } }} className="ml-auto" aria-label="Batal">
                   <X size={14} />
                 </button>
               </div>
             )}
+            {askMode && aiAvailable && !editing && (
+              <div className="mb-2 flex items-start gap-2 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-xs">
+                <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />
+                <span className="text-fg">
+                  Mode <strong>Ajukan Pertanyaan</strong>: pesanmu ditandai sebagai pertanyaan dan Asisten AI memberi <strong>satu jawaban awal</strong>.
+                  Hanya teks pertanyaan yang dikirim ke AI, tanpa nama atau data akunmu. Jangan tulis data pribadi.
+                </span>
+                <button type="button" onClick={() => setAskMode(false)} className="ml-auto" aria-label="Keluar dari mode pertanyaan"><X size={14} /></button>
+              </div>
+            )}
             <div className="flex items-end gap-2">
+              {aiAvailable && !editing && (
+                <button type="button" onClick={() => setAskMode((a) => !a)} aria-pressed={askMode}
+                  aria-label="Ajukan Pertanyaan ke Asisten AI" title="Ajukan Pertanyaan"
+                  className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium",
+                    askMode ? "border-accent bg-accent-soft text-accent" : "border-line text-muted hover:text-fg")}>
+                  <Sparkles size={16} /><span className="hidden sm:inline">Ajukan Pertanyaan</span>
+                </button>
+              )}
               <label htmlFor="composer" className="sr-only">Tulis pesan</label>
               <textarea
                 id="composer"
@@ -522,7 +610,7 @@ export function ChatRoom({ room }: { room: Room }) {
                 }}
                 rows={1}
                 maxLength={MAX_LEN}
-                placeholder={`Tulis pesan di #${room.name}`}
+                placeholder={askMode && aiAvailable ? "Tulis pertanyaanmu dengan jelas (min. 15 karakter)…" : `Tulis pesan di #${room.name}`}
                 className="max-h-40 min-h-11 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2.5 text-[15px] outline-none focus:border-accent"
                 style={{ height: Math.min(160, 44 + Math.max(0, text.split("\n").length - 1) * 22) }}
               />
@@ -537,6 +625,12 @@ export function ChatRoom({ room }: { room: Room }) {
       </div>
 
       <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
+      {consentOpen && (
+        <AiConsentDialog
+          onClose={() => setConsentOpen(false)}
+          onAccepted={() => { setHasConsent(true); setConsentOpen(false); toast("Terima kasih. Sekarang tekan Kirim untuk mengajukan pertanyaan.", "success"); }}
+        />
+      )}
     </div>
   );
 }

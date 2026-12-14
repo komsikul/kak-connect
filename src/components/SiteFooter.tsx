@@ -15,6 +15,9 @@ export function SiteFooter() {
           <Link href="/program" className="hover:text-fg">Program</Link>
           <Link href="/kegiatan" className="hover:text-fg">Arsip Kegiatan</Link>
           <Link href="/beasiswa" className="hover:text-fg">Info Beasiswa</Link>
+          <Link href="/komunitas" className="hover:text-fg">Pengumuman & Polling</Link>
+          <Link href="/mentoring" className="hover:text-fg">Minta Mentoring</Link>
+          <Link href="/sertifikat" className="hover:text-fg">Sertifikat</Link>
           <Link href="/struktur" className="hover:text-fg">Struktur Pengurus</Link>
           <Link href="/aturan" className="hover:text-fg">Aturan Komunitas</Link>
           <Link href="/privasi" className="hover:text-fg">Kebijakan Privasi</Link>

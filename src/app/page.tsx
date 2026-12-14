@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, BookOpenCheck, GraduationCap, HeartHandshake, MessageCircle, MessagesSquare, Users } from "lucide-react";
+import { ArrowRight, Award, BookOpenCheck, GraduationCap, HeartHandshake, MessageCircle, MessagesSquare, Users } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
 import { CommunityStats } from "@/components/CommunityStats";
+import { LatestAnnouncements } from "@/components/LatestAnnouncements";
 import { KAK } from "@/content/kak";
 
 const FEATURES = [
@@ -10,6 +11,8 @@ const FEATURES = [
   { icon: MessagesSquare, title: "Forum akademik", text: "Tanya skripsi, penelitian, beasiswa, teknologi, dan karier. Jawaban terbaik ditandai sebagai solusi.", href: "/forum", status: "Tersedia" },
   { icon: GraduationCap, title: "Info beasiswa", text: "Informasi bersumber resmi dan bertanggal, dikelompokkan per tahun. Tanpa unggah berkas pribadi.", href: "/beasiswa", status: "Tersedia" },
   { icon: HeartHandshake, title: "Program & kegiatan", text: "Program KAK dan arsip webinar lengkap dengan narasumber serta bukti dokumentasi.", href: "/kegiatan", status: "Tersedia" },
+  { icon: Users, title: "Mentoring & polling", text: "Minta dihubungkan dengan mentor, ikut polling tema kegiatan, dan baca pengumuman resmi.", href: "/komunitas", status: "Baru" },
+  { icon: Award, title: "Sertifikat digital", text: "Ambil sertifikat webinar dengan kode hadir. Setiap sertifikat punya QR untuk cek keaslian.", href: "/sertifikat", status: "Baru" },
 ];
 
 export default function HomePage() {
@@ -46,9 +49,11 @@ export default function HomePage() {
         <CommunityStats />
       </section>
 
+      <LatestAnnouncements />
+
       <section className="mx-auto max-w-7xl px-4 py-14" aria-labelledby="fitur">
         <h2 id="fitur" className="text-2xl font-bold">Apa yang ada di KAK Connect</h2>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map(({ icon: Icon, title, text, href, status }) => {
             const body = (
               <>

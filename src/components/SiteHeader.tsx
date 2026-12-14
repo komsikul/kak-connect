@@ -5,6 +5,7 @@ import { LogIn, Shield } from "lucide-react";
 import { Logo } from "./Logo";
 import { Avatar } from "./Avatar";
 import { ThemeToggle } from "./ThemeToggle";
+import { NotificationBell } from "./NotificationBell";
 import { useAuth } from "./AuthProvider";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +13,7 @@ export const NAV = [
   { href: "/", label: "Beranda" },
   { href: "/chat", label: "Chat" },
   { href: "/forum", label: "Forum" },
+  { href: "/komunitas", label: "Komunitas" },
   { href: "/kegiatan", label: "Kegiatan" },
   { href: "/program", label: "Program" },
   { href: "/beasiswa", label: "Beasiswa" },
@@ -53,6 +55,7 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <ThemeToggle />
+          <NotificationBell />
           {isStaff && (
             <Link href="/admin" className="hidden h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg sm:inline-flex">
               <Shield size={16} /> Admin

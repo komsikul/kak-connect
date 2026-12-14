@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ImagePlus, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Award, ImagePlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/Toast";
 import { EvidenceBadge } from "@/components/EvidenceBadge";
@@ -82,11 +82,13 @@ type EventForm = {
   id?: string; slug: string; kind: KakEvent["kind"]; number: string; title: string; subtitle: string;
   event_date: string; time_label: string; mode: KakEvent["mode"]; description: string; speakers: string;
   evidence: KakEvent["evidence"]; evidence_note: string; flyer_url: string | null; gallery: string[]; is_published: boolean;
+  registration_url: string; cert_enabled: boolean; cert_template_url: string | null; cert_signers: string;
 };
 
 const emptyEvent: EventForm = {
   slug: "", kind: "webinar", number: "", title: "", subtitle: "", event_date: "", time_label: "19.40–22.00", mode: "online",
   description: "", speakers: "", evidence: "belum_terdokumentasi", evidence_note: "", flyer_url: null, gallery: [], is_published: true,
+  registration_url: "", cert_enabled: false, cert_template_url: null, cert_signers: "",
 };
 
 const speakersToText = (s: Speaker[]) => s.map((x) => [x.name, x.role ?? "", x.affiliation ?? ""].join(" | ").replace(/( \| )+$/, "")).join("\n");
@@ -104,6 +106,7 @@ export function EventsTab() {
   const [form, setForm] = useState<EventForm | null>(null);
   const [busy, setBusy] = useState(false);
   const [privacyOk, setPrivacyOk] = useState(false);
+  const [certFor, setCertFor] = useState<KakEvent | null>(null);
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -121,6 +124,8 @@ export function EventsTab() {
       event_date: e.event_date, time_label: e.time_label ?? "", mode: e.mode, description: e.description ?? "",
       speakers: speakersToText(e.speakers), evidence: e.evidence, evidence_note: e.evidence_note ?? "",
       flyer_url: e.flyer_url, gallery: e.gallery, is_published: e.is_published,
+      registration_url: e.registration_url ?? "", cert_enabled: Boolean(e.cert_enabled), cert_template_url: e.cert_template_url ?? null,
+      cert_signers: (e.cert_signers ?? []).map((x) => [x.name, x.title].filter(Boolean).join(" | ")).join("\n"),
     } : { ...emptyEvent });
   };
 
@@ -132,6 +137,27 @@ export function EventsTab() {
     try { set("flyer_url", await upload(file, "kegiatan")); toast("Flyer diunggah.", "success"); }
     catch (e) { toast(friendlyError(e), "error"); } finally { setBusy(false); }
   };
+  const onTemplate = async (file?: File) => {
+    if (!file || !supabase) return;
+    setBusy(true);
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("Gagal memproses gambar"))), "image/jpeg", 0.9));
+      if (blob.size > 2 * 1024 * 1024) throw new Error("Templat terlalu besar (maks 2 MB).");
+      const path = `sertifikat/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const { error } = await supabase.storage.from("media").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+      if (error) throw error;
+      set("cert_template_url", supabase.storage.from("media").getPublicUrl(path).data.publicUrl);
+      toast("Templat sertifikat diunggah.", "success");
+    } catch (e) { toast(friendlyError(e), "error"); } finally { setBusy(false); }
+  };
+
   const onGallery = async (files: FileList | null) => {
     if (!files?.length || !form) return;
     setBusy(true);
@@ -151,7 +177,11 @@ export function EventsTab() {
       event_date: form.event_date, time_label: nul(form.time_label), mode: form.mode, description: nul(form.description),
       speakers: textToSpeakers(form.speakers), evidence: form.evidence, evidence_note: nul(form.evidence_note),
       flyer_url: form.flyer_url, gallery: form.gallery, is_published: form.is_published,
+      registration_url: nul(form.registration_url), cert_enabled: form.cert_enabled, cert_template_url: form.cert_template_url,
+      cert_signers: form.cert_signers.split("\n").map((l) => l.split("|").map((x) => x.trim())).filter((x) => x[0])
+        .slice(0, 3).map(([name, title]) => ({ name: name.slice(0, 80), title: (title ?? "").slice(0, 80) })),
     };
+    if (payload.registration_url && !/^https?:\/\//.test(payload.registration_url)) return toast("Tautan pendaftaran harus diawali https://", "error");
     if (!payload.title || !payload.event_date) return toast("Judul dan tanggal wajib diisi.", "error");
     setBusy(true);
     const { error } = form.id ? await supabase.from("events").update(payload).eq("id", form.id) : await supabase.from("events").insert(payload);
@@ -184,6 +214,7 @@ export function EventsTab() {
                 <p className="text-xs text-muted">{formatDateId(e.event_date)} · {e.gallery.length} dokumentasi {e.is_published ? "" : "· disembunyikan"}</p>
                 <EvidenceBadge level={e.evidence} className="mt-1" />
               </div>
+              <button onClick={() => setCertFor(e)} aria-label="Sertifikat & kode hadir" title="Sertifikat & kode hadir" className={cn("inline-flex h-9 w-9 items-center justify-center rounded-lg border", e.cert_enabled ? "border-accent text-accent" : "border-line")}><Award size={15} /></button>
               <button onClick={() => edit(e)} aria-label="Ubah" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line"><Pencil size={15} /></button>
               <button onClick={() => remove(e)} aria-label="Hapus" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-danger/40 text-danger"><Trash2 size={15} /></button>
             </li>
@@ -245,6 +276,29 @@ export function EventsTab() {
             )}
           </div>
 
+          <div className="mt-4"><Field label="Tautan pendaftaran resmi" hint="(opsional, untuk acara yang akan datang)">
+            <input className={input} type="url" maxLength={500} value={form.registration_url} onChange={(e) => set("registration_url", e.target.value)} placeholder="https://forms.gle/..." />
+          </Field></div>
+
+          <div className="mt-4 rounded-xl border border-line p-3">
+            <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.cert_enabled} onChange={(e) => set("cert_enabled", e.target.checked)} /> Aktifkan sertifikat untuk kegiatan ini</label>
+            {form.cert_enabled && (
+              <div className="mt-3 space-y-3">
+                <Field label="Penanda tangan" hint="maks 3, satu per baris: Nama | Jabatan">
+                  <textarea rows={2} className={area} value={form.cert_signers} onChange={(e) => set("cert_signers", e.target.value)} placeholder={"Nama Ketua | Ketua Komunitas Akselerasi Kuliah"} />
+                </Field>
+                <p className="text-xs text-muted">Desain bawaan hanya mencetak nama dan jabatan, tanpa gambar tanda tangan. Jika ingin ada tanda tangan atau desain khusus, unggah <strong>templat</strong> (gambar lanskap A4 yang sudah berisi judul, nama acara, dan tanda tangan atas izin pemiliknya). Kosongkan bagian tengah untuk nama peserta. Situs hanya menambahkan nama, nomor, dan QR.</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className={cn("inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-line px-3 text-sm", busy && "opacity-50")}>
+                    <ImagePlus size={16} /> {form.cert_template_url ? "Ganti templat" : "Unggah templat (opsional)"}
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={busy} onChange={(e) => onTemplate(e.target.files?.[0])} />
+                  </label>
+                  {form.cert_template_url && <button onClick={() => set("cert_template_url", null)} className="text-xs text-danger">Pakai desain bawaan</button>}
+                </div>
+              </div>
+            )}
+          </div>
+
           <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_published} onChange={(e) => set("is_published", e.target.checked)} /> Tampilkan di situs</label>
           <div className="mt-5 flex justify-end gap-2">
             <button onClick={() => setForm(null)} className="h-10 rounded-xl border border-line px-4 text-sm">Batal</button>
@@ -252,7 +306,70 @@ export function EventsTab() {
           </div>
         </Modal>
       )}
+      {certFor && <CertCodeModal event={certFor} onClose={() => setCertFor(null)} />}
     </div>
+  );
+}
+
+/** Mengatur kode hadir + melihat jumlah sertifikat yang terbit. */
+function CertCodeModal({ event, onClose }: { event: KakEvent; onClose: () => void }) {
+  const { supabase } = useAuth();
+  const toast = useToast();
+  const [status, setStatus] = useState<{ issued: number; rsvps: number; code_valid_until: string | null } | null>(null);
+  const [code, setCode] = useState("");
+  const [hours, setHours] = useState(24);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase.rpc("event_cert_status", { p_event: event.id });
+    if (error) return toast(friendlyError(error), "error");
+    setStatus(data as typeof status);
+  }, [supabase, event.id, toast]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { load(); }, [load]);
+
+  const save = async () => {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("set_cert_code", { p_event: event.id, p_code: code, p_hours: hours });
+    setBusy(false);
+    if (error) return toast(friendlyError(error), "error");
+    toast(`Kode hadir aktif ${hours} jam. Sebutkan kode ini di akhir acara.`, "success");
+    setCode(""); load();
+  };
+  const clear = async () => {
+    if (!supabase || !confirm("Matikan kode hadir? Peserta tidak bisa lagi mengambil sertifikat.")) return;
+    const { error } = await supabase.rpc("clear_cert_code", { p_event: event.id });
+    if (error) return toast(friendlyError(error), "error");
+    load();
+  };
+  const active = status?.code_valid_until && new Date(status.code_valid_until) > new Date();
+
+  return (
+    <Modal title={`Sertifikat · ${eventTitle(event)}`} onClose={onClose}>
+      {!event.cert_enabled && <p className="mb-3 rounded-lg bg-danger/10 p-2 text-xs text-danger">Sertifikat belum diaktifkan. Ubah kegiatan dan centang “Aktifkan sertifikat”.</p>}
+      {status === null ? <div className="skeleton h-24" /> : (
+        <>
+          <p className="text-sm">Sertifikat terbit: <strong>{status.issued}</strong> · Menandai ikut/hadir: <strong>{status.rsvps}</strong></p>
+          <p className="mt-1 text-sm">Kode hadir: {active
+            ? <strong className="text-success">aktif sampai {new Date(status.code_valid_until!).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</strong>
+            : <strong className="text-muted">tidak aktif</strong>}</p>
+          <p className="mt-1 text-xs text-muted">Kode disimpan dalam bentuk acak (hash), jadi tidak bisa dilihat lagi. Catat kodenya sendiri sebelum menyimpan.</p>
+        </>
+      )}
+      <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
+        <Field label="Kode hadir baru" hint="4–32 huruf/angka">
+          <input className={cn(input, "font-mono uppercase tracking-widest")} value={code} onChange={(e) => setCode(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 32))} placeholder="SKRIPSI6" />
+        </Field>
+        <Field label="Berlaku (jam)">
+          <input className={input} inputMode="numeric" value={hours} onChange={(e) => setHours(Math.min(168, Math.max(1, Number(e.target.value.replace(/\D/g, "") || 1))))} />
+        </Field>
+      </div>
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        {active && <button onClick={clear} className="h-10 rounded-xl border border-danger/40 px-4 text-sm text-danger">Matikan kode</button>}
+        <button onClick={save} disabled={busy || code.length < 4} className="h-10 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-fg disabled:opacity-50">Simpan kode</button>
+      </div>
+    </Modal>
   );
 }
 

@@ -59,7 +59,8 @@ Browser (Next.js, React)  ──HTTPS──▶  Supabase
                                        • Storage: bucket avatars saja (maks 1 MB)
 Netlify (server Next.js)
   • /auth/callback  tukar kode OAuth → sesi cookie
-  • /api/akun/hapus  satu-satunya pemakai SUPABASE_SECRET_KEY
+  • /api/akun/hapus  pemakai SUPABASE_SECRET_KEY (hapus akun)
+  • /api/ai/jawab    pemakai SUPABASE_SECRET_KEY + GEMINI_API_KEY (satu jawaban awal AI)
   • proxy.ts  memperbarui sesi (bukan kontrol akses)
 ```
 - **Kunci publik** aman di browser karena semua tabel dilindungi RLS; hak default Supabase
@@ -103,7 +104,7 @@ dokumen beasiswa.**
 ## Urutan implementasi
 1. **Tahap 1 (selesai di repo ini):** halaman publik, login, profil, role & keanggotaan, chat realtime 3 jenis ruang, forum, moderasi dasar, dashboard, tes.
 2. **Tahap 2:** CMS konten (struktur, tentang), Scholarship Hub terverifikasi, Events + arsip 3 tingkat bukti, Mentoring, Knowledge Library.
-3. **Tahap 3:** AI satu-jawaban-awal (tombol "Ajukan Pertanyaan", state machine `ai_state`, unique per thread, quota Rp0), ulasan & rating, notifikasi, dashboard dampak, PWA.
+3. **Tahap 3 (selesai 14 Des 2026):** AI satu-jawaban-awal (tombol "Ajukan Pertanyaan", `messages.ai_state`, indeks unik `ai_answer_for`, kuota Rp0, jalur server `/api/ai/jawab` + fungsi khusus service_role), notifikasi di situs, pengumuman, RSVP kegiatan, permintaan mentoring, polling, sertifikat PDF dengan kode hadir + QR verifikasi. Belum: ulasan & rating, dashboard dampak, PWA.
 
 ## Risiko utama
 - **Komunitas sedang vakum** → kanal sepi. Mitigasi: peluncuran 3 kanal, dorong lewat IG & grup WA.

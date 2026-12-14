@@ -11,6 +11,8 @@ const RULES = [
   ["Informasi yang jujur", "Bagikan informasi beasiswa beserta sumber resminya. Jangan menjanjikan kelulusan seleksi."],
   ["Kritik yang sopan dihargai", "Masukan dan kritik terhadap KAK boleh disampaikan dengan sopan dan tidak akan dihapus hanya karena bernada negatif."],
   ["Integritas akademik", "Kita saling membantu memahami, bukan mengerjakan tugas atau skripsi orang lain."],
+  ["Bijak memakai Asisten AI", "Jawaban AI hanyalah jawaban awal dan bisa keliru. Periksa ke sumber resmi, hargai koreksi mentor, dan jangan memakai AI untuk mengerjakan tugas atau menyontek."],
+  ["Sertifikat jujur", "Kode hadir hanya untuk peserta yang benar-benar mengikuti acara. Jangan membagikannya ke orang yang tidak hadir."],
 ];
 
 export default function RulesPage() {
