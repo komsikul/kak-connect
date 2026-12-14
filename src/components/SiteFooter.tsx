@@ -26,6 +26,13 @@ export function SiteFooter() {
           <a href={`mailto:${KAK.email}`} className="break-all hover:text-fg">{KAK.email}</a>
           <a href={KAK.instagram.url} target="_blank" rel="noopener noreferrer" className="hover:text-fg">Instagram {KAK.instagram.handle}</a>
           <p className="text-xs">© {new Date().getFullYear()} {KAK.name}</p>
+          <p className="text-xs">
+            Dikembangkan oleh Divisi IT KAK ·{" "}
+            <a href="https://github.com/atengsulaeman" target="_blank" rel="noopener noreferrer"
+              className="font-medium text-fg underline decoration-line underline-offset-2 hover:text-accent">
+              Ateng Sulaeman
+            </a>
+          </p>
         </div>
       </div>
     </footer>
