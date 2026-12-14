@@ -41,3 +41,7 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# Bahan mentah dokumentasi (belum disamarkan) - jangan pernah di-commit
+/Dokumentasi Sudah Terlaksana/
+/bahan/

@@ -6,8 +6,9 @@ import { NotConfigured } from "@/components/NotConfigured";
 import { useToast } from "@/components/Toast";
 import { ROLE_LABELS, cn, friendlyError, timeAgo } from "@/lib/utils";
 import { REPORT_REASONS } from "@/lib/types";
+import { EventsTab, ProgramsTab, ScholarshipsTab } from "./ContentTabs";
 
-type Tab = "laporan" | "keanggotaan" | "pengguna" | "kanal" | "audit";
+type Tab = "laporan" | "keanggotaan" | "kegiatan" | "program" | "beasiswa" | "pengguna" | "kanal" | "audit";
 
 export function AdminDashboard() {
   const { supabase, user, hasRole, loading } = useAuth();
@@ -19,6 +20,9 @@ export function AdminDashboard() {
   const tabs: Array<{ id: Tab; label: string; show: boolean }> = [
     { id: "laporan", label: "Laporan", show: isMod },
     { id: "keanggotaan", label: "Keanggotaan", show: isPengurus },
+    { id: "kegiatan", label: "Kegiatan", show: isPengurus },
+    { id: "program", label: "Program", show: isPengurus },
+    { id: "beasiswa", label: "Info beasiswa", show: isPengurus },
     { id: "pengguna", label: "Pengguna & Role", show: isPengurus || isMod || isTech },
     { id: "kanal", label: "Kanal", show: isTech || isPengurus },
     { id: "audit", label: "Log audit", show: isTech },
@@ -53,6 +57,9 @@ export function AdminDashboard() {
       <div className="mt-6">
         {current === "laporan" && <ReportsTab />}
         {current === "keanggotaan" && <MembershipTab />}
+        {current === "kegiatan" && <EventsTab />}
+        {current === "program" && <ProgramsTab />}
+        {current === "beasiswa" && <ScholarshipsTab />}
         {current === "pengguna" && <UsersTab canAssign={isSuper} canApproveMember={isPengurus} canSuspend={isMod} />}
         {current === "kanal" && <RoomsTab canToggle={isTech} />}
         {current === "audit" && <AuditTab />}

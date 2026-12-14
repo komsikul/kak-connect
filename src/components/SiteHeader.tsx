@@ -12,8 +12,10 @@ export const NAV = [
   { href: "/", label: "Beranda" },
   { href: "/chat", label: "Chat" },
   { href: "/forum", label: "Forum" },
+  { href: "/kegiatan", label: "Kegiatan" },
+  { href: "/program", label: "Program" },
+  { href: "/beasiswa", label: "Beasiswa" },
   { href: "/tentang", label: "Tentang" },
-  { href: "/struktur", label: "Struktur" },
 ];
 
 export function SiteHeader() {
@@ -33,7 +35,7 @@ export function SiteHeader() {
             <span className="hidden text-[11px] text-muted sm:block">Komunitas Akselerasi Kuliah</span>
           </span>
         </Link>
-        <nav aria-label="Navigasi utama" className="ml-6 hidden items-center gap-1 md:flex">
+        <nav aria-label="Navigasi utama" className="ml-4 hidden items-center gap-0.5 lg:flex">
           {NAV.map((n) => {
             const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
             return (
@@ -41,7 +43,7 @@ export function SiteHeader() {
                 key={n.href}
                 href={n.href}
                 aria-current={active ? "page" : undefined}
-                className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                className={cn("rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
                   active ? "bg-accent-soft text-fg" : "text-muted hover:bg-surface-2 hover:text-fg")}
               >
                 {n.label}

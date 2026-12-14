@@ -79,3 +79,52 @@ export const REPORT_REASONS: Array<{ value: string; label: string }> = [
   { value: "tidak_pantas", label: "Konten tidak pantas" },
   { value: "lainnya", label: "Lainnya" },
 ];
+
+// ---------- Tahap 2 ----------
+export type EvidenceLevel = "terdokumentasi" | "jejak_publikasi" | "belum_terdokumentasi";
+export type Speaker = { name: string; role?: string; affiliation?: string };
+
+export type KakEvent = {
+  id: string;
+  slug: string;
+  kind: "webinar" | "meeting" | "bootcamp" | "kelas" | "lainnya";
+  number: number | null;
+  title: string;
+  subtitle: string | null;
+  event_date: string;
+  time_label: string | null;
+  mode: "online" | "offline" | "hybrid";
+  description: string | null;
+  speakers: Speaker[];
+  evidence: EvidenceLevel;
+  flyer_url: string | null;
+  gallery: string[];
+  evidence_note: string | null;
+  is_published: boolean;
+};
+
+export type Program = {
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+  category: "akademik" | "mentoring" | "informasi" | "pengembangan" | "kewirausahaan";
+  status: "aktif" | "direncanakan" | "selesai";
+  status_note: string | null;
+  sort_order: number;
+  is_published: boolean;
+};
+
+export type Scholarship = {
+  id: string;
+  title: string;
+  provider: string;
+  levels: string | null;
+  funding: string | null;
+  open_date: string | null;
+  deadline: string | null;
+  official_url: string | null;
+  summary: string | null;
+  poster_url: string | null;
+  is_published: boolean;
+};

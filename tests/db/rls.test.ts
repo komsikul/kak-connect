@@ -306,4 +306,50 @@ describe.skipIf(!ADMIN_URL)("Keamanan database KAK Connect", () => {
       expect((await as(U.moderator, "select * from public.moderation_reports")).length).toBeGreaterThan(0);
     });
   });
+  describe("Tahap 2: kegiatan, program, info beasiswa", () => {
+    it("data awal tersedia untuk pengunjung (webinar #1-#5, program, SEAOHUN)", async () => {
+      const ev = await as<{ number: number; title: string }>(null, "select number, title from public.events order by number");
+      expect(ev.map((e) => e.number)).toEqual([1, 2, 3, 4, 5]);
+      expect(ev[0].title).toBe("Beyond Limits");
+      expect((await as(null, "select id from public.programs")).length).toBeGreaterThanOrEqual(8);
+      const sch = await as<{ deadline: string }>(null, "select deadline::text from public.scholarships");
+      expect(sch).toHaveLength(1);
+    });
+
+    it("pengunjung dan pengguna biasa tidak bisa menambah atau mengubah", async () => {
+      await expect(as(null, "insert into public.programs (slug, name, summary) values ('x-anon','Program X','Ringkasan X')")).rejects.toThrow();
+      await expect(as(U.user, "insert into public.programs (slug, name, summary) values ('x-user','Program X','Ringkasan X')")).rejects.toThrow(/row-level security/);
+      const upd = await as(U.member, "update public.events set title = 'diretas' where number = 1 returning id");
+      expect(upd).toHaveLength(0);
+      const del = await as(U.user, "delete from public.scholarships returning id");
+      expect(del).toHaveLength(0);
+    });
+
+    it("pengurus bisa mengelola; konten tersembunyi tidak tampil ke publik; tercatat di audit", async () => {
+      const [p] = await as<{ id: string }>(U.pengurus,
+        "insert into public.programs (slug, name, summary, is_published) values ('draf-rahasia','Program draf','Belum diumumkan', false) returning id");
+      expect(await as(null, "select id from public.programs where id = $1", [p.id])).toHaveLength(0);
+      expect(await as(U.user, "select id from public.programs where id = $1", [p.id])).toHaveLength(0);
+      expect(await as(U.pengurus, "select id from public.programs where id = $1", [p.id])).toHaveLength(1);
+      const audit = await db.query("select action from public.audit_logs where target_id = $1", [p.id]);
+      expect(audit.rows[0].action).toBe("insert_programs");
+      await as(U.pengurus, "update public.events set evidence = 'terdokumentasi' where number = 2");
+      await as(U.pengurus, "delete from public.programs where id = $1", [p.id]);
+    });
+
+    it("moderator/admin IT tanpa role pengurus tidak bisa mengelola konten", async () => {
+      await expect(as(U.moderator, "insert into public.events (slug, title, event_date) values ('uji-mod','Uji moderator','2026-12-01')")).rejects.toThrow(/row-level security/);
+      await expect(as(U.adminIt, "insert into public.scholarships (title, provider) values ('Uji','Uji')")).rejects.toThrow(/row-level security/);
+    });
+
+    it("tautan resmi beasiswa wajib http(s) dan tenggat tidak boleh sebelum tanggal buka", async () => {
+      await expect(as(U.pengurus, "insert into public.scholarships (title, provider, official_url) values ('Uji','Uji','javascript:alert(1)')")).rejects.toThrow(/check/);
+      await expect(as(U.pengurus, "insert into public.scholarships (title, provider, open_date, deadline) values ('Uji','Uji','2026-10-01','2026-09-01')")).rejects.toThrow(/check/);
+    });
+
+    it("hanya pengurus yang bisa mengunggah ke bucket media", async () => {
+      await expect(as(U.user, "insert into storage.objects (bucket_id, name) values ('media', 'kegiatan/x.webp')")).rejects.toThrow(/row-level security/);
+      await as(U.pengurus, "insert into storage.objects (bucket_id, name) values ('media', 'kegiatan/x.webp')");
+    });
+  });
 });

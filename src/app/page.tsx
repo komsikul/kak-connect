@@ -8,8 +8,8 @@ import { KAK } from "@/content/kak";
 const FEATURES = [
   { icon: MessageCircle, title: "Live chat", text: "Ngobrol langsung dengan mahasiswa lintas kampus di kanal yang tertata.", href: "/chat", status: "Tersedia" },
   { icon: MessagesSquare, title: "Forum akademik", text: "Tanya skripsi, penelitian, beasiswa, teknologi, dan karier. Jawaban terbaik ditandai sebagai solusi.", href: "/forum", status: "Tersedia" },
-  { icon: GraduationCap, title: "Info beasiswa", text: "Informasi bersumber resmi dan bertanggal. Tanpa unggah berkas pribadi.", status: "Segera hadir" },
-  { icon: HeartHandshake, title: "Mentoring gratis", text: "Konsultasi dengan mentor KAK sesuai bidang dan ketersediaan.", status: "Segera hadir" },
+  { icon: GraduationCap, title: "Info beasiswa", text: "Informasi bersumber resmi dan bertanggal, dikelompokkan per tahun. Tanpa unggah berkas pribadi.", href: "/beasiswa", status: "Tersedia" },
+  { icon: HeartHandshake, title: "Program & kegiatan", text: "Program KAK dan arsip webinar lengkap dengan narasumber serta bukti dokumentasi.", href: "/kegiatan", status: "Tersedia" },
 ];
 
 export default function HomePage() {

@@ -99,7 +99,7 @@ body {
 
 /* Bantalan bawah untuk bottom navigation di HP */
 .pb-safe { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
-@media (min-width: 768px) { .pb-safe { padding-bottom: 0; } }
+@media (min-width: 1024px) { .pb-safe { padding-bottom: 0; } }
 
 .prose-kak p { margin: 0.75rem 0; line-height: 1.75; }
 .prose-kak h2 { font-size: 1.35rem; font-weight: 700; margin: 2rem 0 0.75rem; }
