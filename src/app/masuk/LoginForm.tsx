@@ -1,9 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, ExternalLink, Mail } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { GOOGLE_CLIENT_ID } from "@/lib/config";
 import { Logo } from "@/components/Logo";
 import { NotConfigured } from "@/components/NotConfigured";
 import { useToast } from "@/components/Toast";
@@ -48,6 +50,9 @@ export function LoginForm() {
   }, [cooldown]);
 
   const inApp = useMemo(() => detectInAppBrowser(ua), [ua]);
+  const [gisFailed, setGisFailed] = useState(!GOOGLE_CLIENT_ID);
+  const onGisUnavailable = useCallback(() => setGisFailed(true), []);
+  const onGisError = useCallback((m: string) => toast(friendlyError(new Error(m)), "error"), [toast]);
 
   if (!supabase) return <NotConfigured feature="Login" />;
 
@@ -131,6 +136,8 @@ export function LoginForm() {
           </div>
           <p className="mt-3 text-xs text-muted">Catatan: sesi di browser Instagram dan di Chrome/Safari terpisah, jadi kamu mungkin perlu masuk lagi di masing-masing.</p>
         </div>
+      ) : !gisFailed ? (
+        <GoogleSignInButton supabase={supabase} onError={onGisError} onUnavailable={onGisUnavailable} />
       ) : (
         <button type="button" onClick={google} disabled={busy}
           className="mt-6 flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-line bg-white font-semibold text-[#1f1f1f] hover:bg-gray-50 disabled:opacity-60">
