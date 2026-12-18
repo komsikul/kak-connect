@@ -11,6 +11,6 @@ jobs:
     steps:
       - name: Buka halaman forum (memicu query ke Supabase)
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" "https://kak-connect.netlify.app/forum?ping=$(date +%s)")
+          code=$(curl -s -o /dev/null -w "%{http_code}" "https://komsikul.netlify.app/forum?ping=$(date +%s)")
           echo "Status: $code"
           test "$code" = "200"

@@ -9,7 +9,7 @@ export function ReportDialog({
   target,
   onClose,
 }: {
-  target: { type: "message" | "forum_topic" | "forum_reply" | "profile"; id: string } | null;
+  target: { type: "message" | "forum_topic" | "forum_reply" | "profile" | "class_comment" | "class_work"; id: string } | null;
   onClose: () => void;
 }) {
   const { supabase } = useAuth();

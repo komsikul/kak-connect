@@ -74,6 +74,9 @@ export function AiPanel() {
         AI hanya menjawab pertanyaan yang dikirim lewat tombol <strong>Ajukan Pertanyaan</strong>, satu jawaban awal per pertanyaan.
         Selain menyala di sini, AI juga harus dinyalakan per kanal di bawah dan kunci Gemini harus terpasang di Netlify. Biaya tetap Rp0: bila kuota habis, AI berhenti sampai besok.
       </p>
+      <p className="mt-2 rounded-lg bg-danger/10 p-2 text-xs text-danger">
+        Jangan nyalakan AI selama situs dipakai siswa di bawah 18 tahun (mis. kelas KKN SMK). Ketentuan Gemini API melarang layanan yang ditujukan atau kemungkinan besar diakses pengguna di bawah 18 tahun.
+      </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <label className="text-sm">Kuota semua orang / hari
           <input className={input} inputMode="numeric" value={daily} onChange={(e) => setDaily(Math.min(500, Number(e.target.value.replace(/\D/g, "") || 0)))} />

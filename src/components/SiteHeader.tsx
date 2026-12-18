@@ -15,6 +15,7 @@ export const NAV = [
   { href: "/forum", label: "Forum" },
   { href: "/komunitas", label: "Komunitas" },
   { href: "/kegiatan", label: "Kegiatan" },
+  { href: "/kelas", label: "Kelas" },
   { href: "/program", label: "Program" },
   { href: "/beasiswa", label: "Beasiswa" },
   { href: "/tentang", label: "Tentang" },

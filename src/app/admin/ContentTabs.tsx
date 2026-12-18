@@ -14,8 +14,8 @@ import { cn, friendlyError } from "@/lib/utils";
 /* Utilitas                                                            */
 /* ------------------------------------------------------------------ */
 
-const input = "h-10 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-accent";
-const area = "w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-accent";
+export const input = "h-10 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-accent";
+export const area = "w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-accent";
 
 /** Perkecil gambar ke maks 1600 px dan ubah ke WebP agar hemat kuota Storage. */
 async function toWebp(file: File, max = 1600): Promise<Blob> {
@@ -28,7 +28,7 @@ async function toWebp(file: File, max = 1600): Promise<Blob> {
   return await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("Gagal memproses gambar"))), "image/webp", 0.85));
 }
 
-function useUpload() {
+export function useUpload() {
   const { supabase } = useAuth();
   return useCallback(async (file: File, folder: string): Promise<string> => {
     if (!supabase) throw new Error("Belum terhubung");
@@ -42,7 +42,7 @@ function useUpload() {
   }, [supabase]);
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block text-sm">
       <span className="font-medium">{label}</span>
@@ -52,7 +52,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4">
       <div className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 sm:rounded-2xl">
@@ -66,13 +66,13 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function Thumb({ url, alt }: { url: string | null; alt: string }) {
+export function Thumb({ url, alt }: { url: string | null; alt: string }) {
   const safe = safeImageUrl(url, SUPABASE_URL);
   // eslint-disable-next-line @next/next/no-img-element
   return safe ? <img src={safe} alt={alt} className="h-20 w-16 shrink-0 rounded-lg border border-line object-cover" /> : <div className="h-20 w-16 shrink-0 rounded-lg border border-dashed border-line" />;
 }
 
-const nul = (v: string) => (v.trim() === "" ? null : v.trim());
+export const nul = (v: string) => (v.trim() === "" ? null : v.trim());
 
 /* ------------------------------------------------------------------ */
 /* Kegiatan                                                            */
@@ -96,7 +96,7 @@ function textToSpeakers(t: string): Speaker[] {
   return t.split("\n").map((l) => l.split("|").map((p) => p.trim())).filter((p) => p[0])
     .map(([name, role, affiliation]) => ({ name, ...(role ? { role } : {}), ...(affiliation ? { affiliation } : {}) }));
 }
-const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+export const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
 
 export function EventsTab() {
   const { supabase } = useAuth();

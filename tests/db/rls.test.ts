@@ -532,4 +532,96 @@ describe.skipIf(!ADMIN_URL)("Keamanan database KAK Connect", () => {
       expect(locked[0].r.error).toMatch(/Terlalu banyak/);
     });
   });
+  describe("Fitur Kelas (KKN)", () => {
+    let kelas: string; let s1: string; let s2: string;
+
+    it("pengurus membuat kelas, pertemuan, dan kode; publik tidak bisa membaca laporan lengkap", async () => {
+      await expect(as(U.user, "insert into public.classes (slug, title) values ('kelas-x', 'Kelas X')")).rejects.toThrow(/row-level security/);
+      [{ id: kelas }] = await as<{ id: string }>(U.pengurus,
+        "insert into public.classes (slug, title, start_date, end_date) values ('kkn-literasi-digital', 'KKN Literasi Digital', current_date, current_date + 30) returning id");
+      [{ id: s1 }] = await as<{ id: string }>(U.pengurus,
+        "insert into public.class_sessions (class_id, number, title, summary, report) values ($1, 1, 'Pengenalan', 'Ringkasan publik', 'Laporan rahasia peserta') returning id", [kelas]);
+      [{ id: s2 }] = await as<{ id: string }>(U.pengurus,
+        "insert into public.class_sessions (class_id, number, title) values ($1, 2, 'Praktik') returning id", [kelas]);
+      await as(U.pengurus, "select public.set_class_join_code($1, 'SMKN2')", [kelas]);
+      await as(U.pengurus, "select public.set_session_code($1, 'HADIR1', 2)", [s1]);
+
+      const pub = await as<{ summary: string }>(null, "select summary from public.class_sessions where id = $1", [s1]);
+      expect(pub[0].summary).toBe("Ringkasan publik");
+      await expect(as(null, "select report from public.class_sessions where id = $1", [s1])).rejects.toThrow(/permission denied/);
+      await expect(as(null, "select * from public.class_join_codes")).rejects.toThrow(/permission denied/);
+      expect(await as(U.user, "select * from public.class_join_codes")).toHaveLength(0);
+      await expect(as(U.user2, "select public.class_report_data($1, null)", [kelas])).rejects.toThrow(/peserta terdaftar/);
+    });
+
+    it("bergabung dengan kode kelas, hadir dengan kode, ulasan hanya setelah hadir", async () => {
+      const bad = await as<{ r: { ok: boolean } }>(U.user, "select public.join_class('kkn-literasi-digital', 'salah') as r");
+      expect(bad[0].r.ok).toBe(false);
+      const ok = await as<{ r: { ok: boolean } }>(U.user, "select public.join_class('kkn-literasi-digital', 'smkn2') as r");
+      expect(ok[0].r.ok).toBe(true);
+      await as(U.user2, "select public.join_class('kkn-literasi-digital', 'SMKN2')");
+
+      await expect(as(U.user, "insert into public.class_comments (class_id, session_id, stars, body) values ($1, $2, 5, 'Seru')", [kelas, s1]))
+        .rejects.toThrow(/hanya untuk peserta yang hadir/);
+      const h = await as<{ r: { ok: boolean } }>(U.user, "select public.check_in_session($1, 'hadir1') as r", [s1]);
+      expect(h[0].r.ok).toBe(true);
+      const [c] = await as<{ id: string; body: string }>(U.user,
+        "insert into public.class_comments (class_id, session_id, stars, body) values ($1, $2, 5, 'Materinya anjing keren banget') returning id, body", [kelas, s1]);
+      expect(c.body).toBe("Materinya ****** keren banget");
+      await expect(as(U.user, "insert into public.class_comments (class_id, session_id, stars, body) values ($1, $2, 4, 'Dua kali')", [kelas, s1]))
+        .rejects.toThrow(/duplicate key/);
+      // Balasan berantai oleh peserta lain (tanpa bintang)
+      await as(U.user2, "insert into public.class_comments (class_id, parent_id, body) values ($1, $2, 'Setuju!')", [kelas, c.id]);
+      // Bukan peserta tidak bisa berkomentar; publik bisa membaca
+      await expect(as(U.member, "insert into public.class_comments (class_id, stars, body) values ($1, 5, 'Halo')", [kelas])).rejects.toThrow(/row-level security/);
+      expect(await as(null, "select id from public.class_comments where class_id = $1", [kelas])).toHaveLength(2);
+      const sum = await as<{ avg_stars: string; reviews: number }>(null, "select * from public.class_rating_summary($1) where session_id = $2", [kelas, s1]);
+      expect(Number(sum[0].avg_stars)).toBe(5);
+
+      // Moderator menyembunyikan komentar → hilang dari publik
+      await expect(as(U.user2, "select public.set_class_content_hidden('class_comment', $1, true)", [c.id])).rejects.toThrow(/Tidak diizinkan/);
+      await as(U.moderator, "select public.set_class_content_hidden('class_comment', $1, true)", [c.id]);
+      expect(await as(null, "select id from public.class_comments where id = $1", [c.id])).toHaveLength(0);
+      await as(U.moderator, "select public.set_class_content_hidden('class_comment', $1, false)", [c.id]);
+    });
+
+    it("sertifikat kelas wajib hadir semua pertemuan; susulan oleh pengurus; nama = nama akun", async () => {
+      const early = await as<{ r: { ok: boolean; error: string } }>(U.user, "select public.claim_class_certificate($1) as r", [kelas]);
+      expect(early[0].r.ok).toBe(false);
+      expect(early[0].r.error).toMatch(/1 dari 2/);
+      await expect(as(U.user, "select public.set_attendance($1, $2, true)", [s2, U.user])).rejects.toThrow(/Tidak diizinkan/);
+      await as(U.pengurus, "select public.set_attendance($1, $2, true)", [s2, U.user]);
+      const ok = await as<{ r: { ok: boolean; serial: string } }>(U.user, "select public.claim_class_certificate($1) as r", [kelas]);
+      expect(ok[0].r.ok).toBe(true);
+      expect(ok[0].r.serial).toMatch(/^KAK-\d{4}-K-[0-9A-F]{8}$/);
+      const v = await as<{ event_title: string; source: string }>(null, "select * from public.verify_certificate($1)", [ok[0].r.serial]);
+      expect(v[0]).toMatchObject({ event_title: "KKN Literasi Digital", source: "kelas" });
+      const pd = await as<{ event_kind: string }>(U.user, "select * from public.certificate_print_data($1)", [ok[0].r.serial]);
+      expect(pd[0].event_kind).toBe("kelas");
+    });
+
+    it("laporan: peserta bisa membaca & ada kode verifikasi publik; materi privat hanya untuk peserta", async () => {
+      const [{ r }] = await as<{ r: { kind: string; report_code: string; session: { report: string }; attendance: unknown[] } }>(
+        U.user2, "select public.class_report_data($1, $2) as r", [kelas, s1]);
+      expect(r.session.report).toBe("Laporan rahasia peserta");
+      expect(r.attendance).toHaveLength(1);
+      const v = await as<{ session_number: number }>(null, "select * from public.verify_report($1)", [r.report_code.toLowerCase()]);
+      expect(v[0].session_number).toBe(1);
+
+      await as(U.pengurus, "insert into storage.objects (bucket_id, name) values ('kelas-materi', $1)", [`${kelas}/modul-1.pdf`]);
+      await expect(as(U.user, "insert into storage.objects (bucket_id, name) values ('kelas-materi', $1)", [`${kelas}/x.pdf`])).rejects.toThrow(/row-level security/);
+      expect(await as(U.user, "select name from storage.objects where bucket_id = 'kelas-materi'")).toHaveLength(1);
+      expect(await as(U.member, "select name from storage.objects where bucket_id = 'kelas-materi'")).toHaveLength(0);
+      expect(await as(null, "select file_name from public.class_materials")).toHaveLength(0);
+    });
+
+    it("karya peserta: hanya peserta mengunggah ke folder sendiri; publik melihat", async () => {
+      await as(U.user, "insert into storage.objects (bucket_id, name) values ('media', $1)", [`karya/${U.user}/a.webp`]);
+      await expect(as(U.user, "insert into storage.objects (bucket_id, name) values ('media', $1)", [`karya/${U.user2}/a.webp`])).rejects.toThrow(/row-level security/);
+      await expect(as(U.member, "insert into storage.objects (bucket_id, name) values ('media', $1)", [`karya/${U.member}/a.webp`])).rejects.toThrow(/row-level security/);
+      await as(U.user, "insert into public.class_works (class_id, title, link_url) values ($1, 'Poster Literasi', 'https://contoh.id')", [kelas]);
+      await expect(as(U.user, "insert into public.class_works (class_id, title, image_url) values ($1, 'Curang', 'https://evil.example/x.png')", [kelas])).rejects.toThrow(/diunggah lewat situs/);
+      expect(await as(null, "select title from public.class_works where class_id = $1", [kelas])).toHaveLength(1);
+    });
+  });
 });

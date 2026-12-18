@@ -33,8 +33,8 @@ Perkiraan waktu: 45–60 menit. Bisa dicicil.
    - `Publishable key` → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
    - `Secret key` → `SUPABASE_SECRET_KEY` (**rahasia**, hanya di Netlify, jangan dibagikan)
 5. *Authentication → URL Configuration*:
-   - Site URL: `https://kak-connect.netlify.app` (sesuaikan nama situs Netlify)
-   - Redirect URLs: tambahkan `https://kak-connect.netlify.app/auth/callback` dan
+   - Site URL: `https://komsikul.netlify.app` (sesuaikan nama situs Netlify)
+   - Redirect URLs: tambahkan `https://komsikul.netlify.app/auth/callback` dan
      `http://localhost:3000/auth/callback`
 6. Pastikan Realtime aktif untuk tabel `messages` dan `message_reactions`
    (*Database → Publications → supabase_realtime*). Migration sudah menambahkannya.

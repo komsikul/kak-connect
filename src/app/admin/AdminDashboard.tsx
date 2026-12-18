@@ -7,9 +7,10 @@ import { useToast } from "@/components/Toast";
 import { ROLE_LABELS, cn, friendlyError, timeAgo } from "@/lib/utils";
 import { REPORT_REASONS } from "@/lib/types";
 import { EventsTab, ProgramsTab, ScholarshipsTab } from "./ContentTabs";
+import { KelasTab } from "./KelasTab";
 import { AI_ROOMS, AiPanel, AnnouncementsTab, MentoringTab, PollsTab } from "./CommunityTabs";
 
-type Tab = "laporan" | "keanggotaan" | "pengumuman" | "kegiatan" | "mentoring" | "polling" | "program" | "beasiswa" | "pengguna" | "kanal" | "audit";
+type Tab = "laporan" | "keanggotaan" | "pengumuman" | "kelas" | "kegiatan" | "mentoring" | "polling" | "program" | "beasiswa" | "pengguna" | "kanal" | "audit";
 
 export function AdminDashboard() {
   const { supabase, user, hasRole, loading } = useAuth();
@@ -22,6 +23,7 @@ export function AdminDashboard() {
     { id: "laporan", label: "Laporan", show: isMod },
     { id: "keanggotaan", label: "Keanggotaan", show: isPengurus },
     { id: "pengumuman", label: "Pengumuman", show: isPengurus },
+    { id: "kelas", label: "Kelas", show: isPengurus },
     { id: "kegiatan", label: "Kegiatan & Sertifikat", show: isPengurus },
     { id: "mentoring", label: "Mentoring", show: isPengurus },
     { id: "polling", label: "Polling", show: isPengurus },
@@ -62,6 +64,7 @@ export function AdminDashboard() {
         {current === "laporan" && <ReportsTab />}
         {current === "keanggotaan" && <MembershipTab />}
         {current === "pengumuman" && <AnnouncementsTab />}
+        {current === "kelas" && <KelasTab />}
         {current === "kegiatan" && <EventsTab />}
         {current === "mentoring" && <MentoringTab />}
         {current === "polling" && <PollsTab />}
@@ -102,6 +105,16 @@ function ReportsTab() {
       } else if (r.target_type === "forum_reply") {
         const { data: t } = await supabase.from("forum_replies").select("body, user_id, deleted_at, topic_id").eq("id", r.target_id).maybeSingle();
         out[r.id] = t ? { text: t.deleted_at ? "[sudah dihapus]" : t.body, author: t.user_id, link: `/forum/t/${t.topic_id}#r-${r.target_id}` } : null;
+      } else if (r.target_type === "class_comment") {
+        const { data: t } = await supabase.from("class_comments").select("body, user_id, is_hidden, session_id, classes(slug), class_sessions(number)").eq("id", r.target_id).maybeSingle();
+        const row = t as unknown as { body: string; user_id: string | null; is_hidden: boolean; classes: { slug: string } | null; class_sessions: { number: number } | null } | null;
+        out[r.id] = row ? { text: row.is_hidden ? "[sudah dihapus]" : row.body, author: row.user_id,
+          link: row.classes ? `/kelas/${row.classes.slug}${row.class_sessions ? `/${row.class_sessions.number}` : ""}` : undefined } : null;
+      } else if (r.target_type === "class_work") {
+        const { data: t } = await supabase.from("class_works").select("title, description, user_id, is_hidden, classes(slug)").eq("id", r.target_id).maybeSingle();
+        const row = t as unknown as { title: string; description: string | null; user_id: string | null; is_hidden: boolean; classes: { slug: string } | null } | null;
+        out[r.id] = row ? { text: row.is_hidden ? "[sudah dihapus]" : `Karya: ${row.title}${row.description ? ` — ${row.description}` : ""}`, author: row.user_id,
+          link: row.classes ? `/kelas/${row.classes.slug}#karya` : undefined } : null;
       }
     }
     setPreviews(out);
@@ -120,7 +133,9 @@ function ReportsTab() {
   const removeContent = (r: Report) => {
     const reason = prompt("Alasan penghapusan:");
     if (reason === null || !supabase) return;
-    const rpc = r.target_type === "message" ? supabase.rpc("delete_message", { p_message: r.target_id, p_reason: reason })
+    const rpc = r.target_type === "class_comment" || r.target_type === "class_work"
+      ? supabase.rpc("set_class_content_hidden", { p_type: r.target_type, p_id: r.target_id, p_hidden: true })
+      : r.target_type === "message" ? supabase.rpc("delete_message", { p_message: r.target_id, p_reason: reason })
       : r.target_type === "forum_topic" ? supabase.rpc("forum_delete_topic", { p_topic: r.target_id, p_reason: reason })
       : supabase.rpc("forum_delete_reply", { p_reply: r.target_id, p_reason: reason });
     act(() => rpc, "Konten dihapus.");

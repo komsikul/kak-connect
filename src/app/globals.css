@@ -110,3 +110,13 @@ body {
 /* Mode terang: teks emas dipergelap agar kontras tetap terbaca (WCAG AA). */
 [data-theme="light"] .text-accent { color: #7a5c00; }
 [data-theme="light"] .border-accent\/40 { border-color: rgba(179, 143, 0, 0.45); }
+
+/* Cetak laporan: hanya isi laporan, latar putih, teks hitam */
+@media print {
+  header, footer, nav, .no-print { display: none !important; }
+  html, body { background: #fff !important; color: #111 !important; }
+  .print-sheet { box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; max-width: none !important; }
+  .print-sheet * { color: #111 !important; }
+  .print-break { break-inside: avoid; }
+  @page { size: A4; margin: 16mm 14mm; }
+}

@@ -33,11 +33,11 @@ describe("Sertifikat", () => {
   });
   it("baris kegiatan, tautan verifikasi, nama file", () => {
     expect(certEventLine(sample)).toBe("Webinar #6: Skripsi Is Easy?");
-    expect(verifyUrl("https://kak-connect.netlify.app/", sample.serial)).toBe("https://kak-connect.netlify.app/sertifikat/KAK-2026-W06-ABCDEF12");
+    expect(verifyUrl("https://komsikul.netlify.app/", sample.serial)).toBe("https://komsikul.netlify.app/sertifikat/KAK-2026-W06-ABCDEF12");
     expect(certFilename(sample)).toBe("Sertifikat Webinar 6 Ateng Sulaeman S.Kom..pdf");
   });
   it("membuat PDF valid dengan QR (desain bawaan)", async () => {
-    const bytes = await buildCertificatePdf(sample, "https://kak-connect.netlify.app");
+    const bytes = await buildCertificatePdf(sample, "https://komsikul.netlify.app");
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
     expect(bytes.length).toBeGreaterThan(3000);
   });

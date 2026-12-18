@@ -15,8 +15,8 @@ describe("deteksi browser dalam aplikasi", () => {
     expect(detectInAppBrowser(CHROME).inApp).toBe(false);
   });
   it("membuat tautan intent Chrome yang benar", () => {
-    expect(chromeIntentUrl("https://kak-connect.netlify.app/masuk?next=/chat")).toBe(
-      "intent://kak-connect.netlify.app/masuk?next=/chat#Intent;scheme=https;package=com.android.chrome;end",
+    expect(chromeIntentUrl("https://komsikul.netlify.app/masuk?next=/chat")).toBe(
+      "intent://komsikul.netlify.app/masuk?next=/chat#Intent;scheme=https;package=com.android.chrome;end",
     );
   });
 });

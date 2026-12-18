@@ -22,7 +22,11 @@ export default function PrivacyPage() {
           <li>Suara polling. Hanya jumlah suara per pilihan yang ditampilkan; pilihanmu tidak terlihat oleh pengguna lain.</li>
           <li>Permintaan mentoring: bidang, topik, cerita singkat, dan kontak opsional. Hanya kamu dan pengurus yang bisa melihatnya. Kontak otomatis dihapus saat permintaan selesai atau dibatalkan.</li>
           <li>Sertifikat: nama di sertifikat, kegiatan, dan nomor sertifikat. Siapa pun yang memegang nomor/QR sertifikat dapat memeriksa keasliannya (nama, kegiatan, dan tanggal).</li>
+          <li>Kelas: keikutsertaan, kehadiran per pertemuan (hadir atau susulan), ulasan bintang dan komentar, serta karya yang kamu unggah. Ulasan dan karya tampil untuk publik dengan nama tampilanmu; daftar hadir dan laporan kelas hanya bisa dibuka peserta terdaftar dan pengurus. Kata tidak pantas di komentar disamarkan otomatis.</li>
         </ul>
+
+        <h2>Siswa di bawah 18 tahun</h2>
+        <p>Siswa sekolah boleh ikut kelas dan forum. Fitur AI dimatikan selama situs dipakai siswa di bawah 18 tahun. Foto dokumentasi kelas hanya diunggah bila wajah siswa sudah disamarkan atau ada izin sekolah dan orang tua. Kami tidak meminta tanggal lahir, alamat, atau nomor telepon siswa.</p>
 
         <h2>Data yang TIDAK kami minta</h2>
         <p>Kami tidak meminta nomor telepon, NIM, alamat rumah, KTP/KTM, transkrip, atau dokumen pendaftaran beasiswa apa pun. KAK bukan penyelenggara seleksi beasiswa. Jangan menempelkan data pribadi atau dokumen sensitif di chat maupun forum.</p>

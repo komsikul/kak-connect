@@ -9,7 +9,7 @@ import { downloadCertificate } from "@/components/EventActions";
 import { formatDateId } from "@/lib/kegiatan";
 import { friendlyError } from "@/lib/utils";
 
-type Row = { serial: string; name_on_cert: string; issued_at: string; events: { title: string; number: number | null; kind: string; event_date: string; slug: string } | null };
+type Row = { serial: string; name_on_cert: string; issued_at: string; events: { title: string; number: number | null; kind: string; event_date: string; slug: string } | null; classes: { title: string; slug: string; end_date: string | null } | null };
 
 export function MyCertificates() {
   const { supabase, user, loading } = useAuth();
@@ -22,7 +22,7 @@ export function MyCertificates() {
   const load = useCallback(async () => {
     if (!supabase || !user) return;
     const { data, error } = await supabase.from("certificates")
-      .select("serial, name_on_cert, issued_at, events(title, number, kind, event_date, slug)")
+      .select("serial, name_on_cert, issued_at, events(title, number, kind, event_date, slug), classes(title, slug, end_date)")
       .eq("user_id", user.id).order("issued_at", { ascending: false });
     if (error) return toast(friendlyError(error), "error");
     setRows((data as unknown as Row[]) ?? []);
@@ -59,15 +59,15 @@ export function MyCertificates() {
         {loading ? <div className="skeleton mt-3 h-24" /> : !user ? (
           <p className="mt-2 text-sm text-muted"><Link href="/masuk?next=/sertifikat" className="text-accent underline">Masuk</Link> untuk melihat sertifikatmu.</p>
         ) : rows === null ? <div className="skeleton mt-3 h-24" /> : rows.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">Belum ada. Sertifikat bisa diambil di halaman kegiatan setelah acara, dengan kode hadir dari moderator.</p>
+          <p className="mt-2 text-sm text-muted">Belum ada. Sertifikat bisa diambil di halaman kegiatan (dengan kode hadir) atau di halaman kelas setelah hadir di semua pertemuan.</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {rows.map((r) => (
               <li key={r.serial} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-sm">
                 <Award size={20} className="shrink-0 text-accent" />
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{r.events ? (r.events.number ? `Webinar #${r.events.number}: ${r.events.title}` : r.events.title) : "Kegiatan"}</p>
-                  <p className="text-xs text-muted">{r.events ? formatDateId(r.events.event_date, false) : ""} · {r.serial}</p>
+                  <p className="font-semibold">{r.events ? (r.events.number ? `Webinar #${r.events.number}: ${r.events.title}` : r.events.title) : r.classes ? `Kelas: ${r.classes.title}` : "Kegiatan"}</p>
+                  <p className="text-xs text-muted">{r.events ? formatDateId(r.events.event_date, false) : r.classes?.end_date ? formatDateId(r.classes.end_date, false) : ""} · {r.serial}</p>
                 </div>
                 <button onClick={() => download(r.serial)} disabled={busy === r.serial} className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3 font-semibold text-accent-fg">
                   {busy === r.serial && <Loader2 size={14} className="animate-spin" />} Unduh PDF
