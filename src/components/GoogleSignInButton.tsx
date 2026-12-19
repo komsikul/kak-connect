@@ -82,7 +82,8 @@ export function GoogleSignInButton({ supabase, onError, onUnavailable }: {
 
   return (
     <div className="relative mt-6 flex min-h-12 w-full justify-center">
-      <div ref={box} className="w-full max-w-[400px]" />
+      {/* color-scheme light: tanpa ini iframe Google diberi latar putih kotak saat tema gelap */}
+      <div ref={box} className="w-full max-w-[400px] overflow-hidden rounded-full" style={{ colorScheme: "light" }} />
       {!ready && <div className="skeleton absolute h-12 w-full max-w-[400px] rounded-full" aria-hidden />}
     </div>
   );
