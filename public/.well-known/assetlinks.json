@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "org.komsikul.app",
+      "sha256_cert_fingerprints": [
+        "4B:C0:2D:8B:E8:D7:DB:BB:51:58:6C:DA:BA:30:7C:3E:8C:FF:F0:56:82:9E:65:ED:BA:4B:7A:A1:10:DC:E2:4B",
+        "F8:BE:B0:F5:F8:35:CE:81:C8:F4:A9:56:2E:91:5C:49:F5:CA:E0:2B:0F:87:0F:66:32:03:F0:6C:87:79:B2:0B"
+      ]
+    }
+  }
+]
